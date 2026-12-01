@@ -21,6 +21,7 @@ import { Route as AppCartoesRouteImport } from './routes/_app/cartoes'
 import { Route as AppCentrosDeCustoRouteImport } from './routes/_app/centros-de-custo'
 import { Route as AppClientesRouteImport } from './routes/_app/clientes'
 import { Route as AppClientsRouteImport } from './routes/_app/clients'
+import { Route as AppConfiguracoesFinanceiroRouteImport } from './routes/_app/configuracoes-financeiro'
 import { Route as AppContasAPagarRouteImport } from './routes/_app/contas-a-pagar'
 import { Route as AppContasAReceberRouteImport } from './routes/_app/contas-a-receber'
 import { Route as AppContratosRouteImport } from './routes/_app/contratos'
@@ -137,6 +138,12 @@ const AppClientsRoute = AppClientsRouteImport.update({
   path: '/clients',
   getParentRoute: () => AppRoute,
 } as any)
+const AppConfiguracoesFinanceiroRoute =
+  AppConfiguracoesFinanceiroRouteImport.update({
+    id: '/configuracoes-financeiro',
+    path: '/configuracoes-financeiro',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppContasAPagarRoute = AppContasAPagarRouteImport.update({
   id: '/contas-a-pagar',
   path: '/contas-a-pagar',
@@ -427,6 +434,7 @@ export interface FileRoutesByFullPath {
   '/centros-de-custo': typeof AppCentrosDeCustoRoute
   '/clientes': typeof AppClientesRoute
   '/clients': typeof AppClientsRouteWithChildren
+  '/configuracoes-financeiro': typeof AppConfiguracoesFinanceiroRoute
   '/contas-a-pagar': typeof AppContasAPagarRoute
   '/contas-a-receber': typeof AppContasAReceberRoute
   '/contratos': typeof AppContratosRoute
@@ -494,6 +502,7 @@ export interface FileRoutesByTo {
   '/cartoes': typeof AppCartoesRoute
   '/centros-de-custo': typeof AppCentrosDeCustoRoute
   '/clientes': typeof AppClientesRoute
+  '/configuracoes-financeiro': typeof AppConfiguracoesFinanceiroRoute
   '/contas-a-pagar': typeof AppContasAPagarRoute
   '/contas-a-receber': typeof AppContasAReceberRoute
   '/contratos': typeof AppContratosRoute
@@ -563,6 +572,7 @@ export interface FileRoutesById {
   '/_app/centros-de-custo': typeof AppCentrosDeCustoRoute
   '/_app/clientes': typeof AppClientesRoute
   '/_app/clients': typeof AppClientsRouteWithChildren
+  '/_app/configuracoes-financeiro': typeof AppConfiguracoesFinanceiroRoute
   '/_app/contas-a-pagar': typeof AppContasAPagarRoute
   '/_app/contas-a-receber': typeof AppContasAReceberRoute
   '/_app/contratos': typeof AppContratosRoute
@@ -633,6 +643,7 @@ export interface FileRouteTypes {
     | '/centros-de-custo'
     | '/clientes'
     | '/clients'
+    | '/configuracoes-financeiro'
     | '/contas-a-pagar'
     | '/contas-a-receber'
     | '/contratos'
@@ -700,6 +711,7 @@ export interface FileRouteTypes {
     | '/cartoes'
     | '/centros-de-custo'
     | '/clientes'
+    | '/configuracoes-financeiro'
     | '/contas-a-pagar'
     | '/contas-a-receber'
     | '/contratos'
@@ -768,6 +780,7 @@ export interface FileRouteTypes {
     | '/_app/centros-de-custo'
     | '/_app/clientes'
     | '/_app/clients'
+    | '/_app/configuracoes-financeiro'
     | '/_app/contas-a-pagar'
     | '/_app/contas-a-receber'
     | '/_app/contratos'
@@ -918,6 +931,13 @@ declare module '@tanstack/react-router' {
       path: '/clients'
       fullPath: '/clients'
       preLoaderRoute: typeof AppClientsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/configuracoes-financeiro': {
+      id: '/_app/configuracoes-financeiro'
+      path: '/configuracoes-financeiro'
+      fullPath: '/configuracoes-financeiro'
+      preLoaderRoute: typeof AppConfiguracoesFinanceiroRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/contas-a-pagar': {
@@ -1381,6 +1401,7 @@ interface AppRouteChildren {
   AppCentrosDeCustoRoute: typeof AppCentrosDeCustoRoute
   AppClientesRoute: typeof AppClientesRoute
   AppClientsRoute: typeof AppClientsRouteWithChildren
+  AppConfiguracoesFinanceiroRoute: typeof AppConfiguracoesFinanceiroRoute
   AppContasAPagarRoute: typeof AppContasAPagarRoute
   AppContasAReceberRoute: typeof AppContasAReceberRoute
   AppContratosRoute: typeof AppContratosRoute
@@ -1426,6 +1447,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCentrosDeCustoRoute: AppCentrosDeCustoRoute,
   AppClientesRoute: AppClientesRoute,
   AppClientsRoute: AppClientsRouteWithChildren,
+  AppConfiguracoesFinanceiroRoute: AppConfiguracoesFinanceiroRoute,
   AppContasAPagarRoute: AppContasAPagarRoute,
   AppContasAReceberRoute: AppContasAReceberRoute,
   AppContratosRoute: AppContratosRoute,
@@ -1492,3 +1514,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

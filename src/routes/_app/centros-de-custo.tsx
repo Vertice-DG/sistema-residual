@@ -15,11 +15,18 @@ const kinds = { income: "Receitas", expense: "Despesas", both: "Receitas e despe
 function CostCentersPage() {
   return <FinanceRegistry />;
 }
-export function FinanceRegistry({ bank = false }: { bank?: boolean }) {
+export function FinanceRegistry({
+  bank = false,
+  embedded = false,
+}: {
+  bank?: boolean;
+  embedded?: boolean;
+}) {
   const { hasPermission, isClient } = useAuth();
   const costCenters = useCostCenters();
   const banks = useBanks();
   const centers = bank ? banks : costCenters;
+  const Heading = embedded ? "h2" : "h1";
   const title = bank ? "Bancos e contas" : "Centros de custo";
   const singular = bank ? "conta bancária" : "centro de custo";
   const [search, setSearch] = useState(""),
@@ -60,19 +67,25 @@ export function FinanceRegistry({ bank = false }: { bank?: boolean }) {
     }
   };
   return (
-    <div className="space-y-5 p-4 md:p-6">
-      <Link to="/contas-a-receber" className="text-sm text-primary">
-        ← Financeiro
-      </Link>
+    <div className={embedded ? "space-y-5 pt-3" : "space-y-5 p-4 md:p-6"}>
+      {!embedded && (
+        <Link to="/contas-a-receber" className="text-sm text-primary">
+          ← Financeiro
+        </Link>
+      )}
       <div>
-        <h1 className="text-3xl font-bold">{title}</h1>
+        <Heading className={embedded ? "text-lg font-semibold" : "text-3xl font-bold"}>
+          {title}
+        </Heading>
         <p className="mt-2 text-muted-foreground">
           {bank
             ? "Cadastre o banco e a identificação da conta para informar onde os valores entraram ou saíram. Não conecta nem movimenta sua conta bancária."
             : "Organize as receitas e despesas da empresa por área, unidade ou atividade."}
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
-          Vincule o cadastro às contas e aos recebimentos usando Centro / banco no Financeiro.
+          {bank
+            ? "Selecione o banco ao lançar uma despesa ou registrar um recebimento."
+            : "Vincule o cadastro às contas e aos recebimentos no Financeiro."}{" "}
           Desativar impede novos vínculos e mantém o histórico.
         </p>
       </div>

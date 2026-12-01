@@ -3,7 +3,16 @@
  * Não contém regras de uma tela específica; novas áreas devem ser adicionadas em `allNav`.
  */
 import { canManageChatGpt } from "@/lib/chatgpt-connection";
-import { CLIENT_DOCUMENTS_PATH, DOCUMENTS_ONLY, DOCUMENTS_PATH, HOME_PATH, PROPOSALS_PATH, DUMPSTERS_PATH, WAREHOUSE_PATH, OPERATIONS_PATH } from "@/lib/app-mode";
+import {
+  CLIENT_DOCUMENTS_PATH,
+  DOCUMENTS_ONLY,
+  DOCUMENTS_PATH,
+  HOME_PATH,
+  PROPOSALS_PATH,
+  DUMPSTERS_PATH,
+  WAREHOUSE_PATH,
+  OPERATIONS_PATH,
+} from "@/lib/app-mode";
 import { Bot, Container, FileSignature, ClipboardList, Warehouse } from "lucide-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { usePayableAlerts } from "@/hooks/use-payable-alerts";
@@ -69,8 +78,18 @@ type NavItem = {
   chatGptOnly?: boolean;
   tab?: "faturamento2" | "configuracoes";
 };
-const operationsNav = { to: OPERATIONS_PATH, label: "Operacional", icon: ClipboardList, permission: "operations" };
-const warehouseNav = { to: WAREHOUSE_PATH, label: "Armazém", icon: Warehouse, permission: "warehouse" };
+const operationsNav = {
+  to: OPERATIONS_PATH,
+  label: "Operacional",
+  icon: ClipboardList,
+  permission: "operations",
+};
+const warehouseNav = {
+  to: WAREHOUSE_PATH,
+  label: "Armazém",
+  icon: Warehouse,
+  permission: "warehouse",
+};
 const allNav: readonly NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "dashboard" },
   { to: "/tasks", label: "Gestão de Projetos", icon: ListChecks, permission: "tasks" },
@@ -117,15 +136,37 @@ export function AppShell({
         ? allNav.filter((item) => item.to === CLIENT_DOCUMENTS_PATH)
         : (
             [
-              { to: PROPOSALS_PATH, label: "Propostas", icon: FileSignature, permission: "proposals" },
-              { to: "/contratos", label: "Contratos", icon: FileSignature, permission: "proposals" },
+              {
+                to: PROPOSALS_PATH,
+                label: "Propostas",
+                icon: FileSignature,
+                permission: "proposals",
+              },
+              {
+                to: "/contratos",
+                label: "Contratos",
+                icon: FileSignature,
+                permission: "proposals",
+              },
               operationsNav,
-              { to: DUMPSTERS_PATH, label: "Cadastro de Equipamentos", icon: Container, permission: "dumpsters" },
+              {
+                to: DUMPSTERS_PATH,
+                label: "Cadastro de Equipamentos",
+                icon: Container,
+                permission: "dumpsters",
+              },
               { to: DOCUMENTS_PATH, label: "Documentos", icon: FileText, permission: "documents" },
               warehouseNav,
-              { to: "/financeiro-propostas", label: "Financeiro", icon: Wallet, permission: "finance" },
+              {
+                to: "/financeiro-propostas",
+                label: "Financeiro",
+                icon: Wallet,
+                permission: "finance",
+              },
               { to: "/clientes", label: "Clientes", icon: Building2, permission: "clients" },
-              ...(isAdmin ? [{ to: "/users", label: "Usuários", icon: Users, adminOnly: true }] : []),
+              ...(isAdmin
+                ? [{ to: "/users", label: "Usuários", icon: Users, adminOnly: true }]
+                : []),
             ] as NavItem[]
           ).filter((item) => !item.permission || hasPermission(item.permission));
     const visibleItems = allNav.filter(
@@ -221,7 +262,7 @@ export function AppShell({
 
         <nav className="flex-1 space-y-1 px-3">
           {nav.map((n) => {
-            if (n.to === "/contas-a-receber")
+            if (n.to === "/contas-a-receber" || n.to === "/financeiro-propostas")
               return <FinanceNavGroup key="finance" expanded={sidebarOpen} pathname={pathname} />;
             if (n.to === "/portal")
               return (
@@ -354,7 +395,7 @@ export function AppShell({
             </div>
             <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-2">
               {nav.map((n) => {
-                if (n.to === "/contas-a-receber")
+                if (n.to === "/contas-a-receber" || n.to === "/financeiro-propostas")
                   return (
                     <FinanceNavGroup
                       key="finance"
@@ -606,6 +647,8 @@ function FinanceNav({
   alertCount,
 }: FinanceNavProps & { alertCount: number }) {
   const active = [
+    "/financeiro-propostas",
+    "/configuracoes-financeiro",
     "/contas-a-pagar",
     "/contas-a-receber",
     "/centros-de-custo",
@@ -613,13 +656,31 @@ function FinanceNav({
     "/relatorios-financeiros",
     "/cartoes",
   ].includes(pathname);
+  const [open, setOpen] = useState(active);
+  useEffect(() => {
+    if (active) setOpen(true);
+  }, [active]);
+  const links = DOCUMENTS_ONLY
+    ? [
+        ["/financeiro-propostas", "Receitas"],
+        ["/contas-a-pagar", "Despesas"],
+        ["/configuracoes-financeiro", "Configurações"],
+      ]
+    : [
+        ["/contas-a-pagar", "Despesas"],
+        ["/contas-a-receber", "Receitas"],
+        ["/centros-de-custo", "Centros de custo"],
+        ["/bancos", "Bancos e contas"],
+        ["/cartoes", "Cartões de crédito"],
+        ["/relatorios-financeiros", "Relatórios"],
+      ];
   const alertLabel = `${alertCount} conta(s) vencida(s) ou vencendo hoje`;
   const item =
     "jacoby-nav-link flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-sidebar-foreground hover:bg-sidebar-accent/50";
   if (!expanded)
     return (
       <Link
-        to="/contas-a-pagar"
+        to={DOCUMENTS_ONLY ? "/financeiro-propostas" : "/contas-a-pagar"}
         title={alertCount ? `Financeiro: ${alertLabel}` : "Financeiro"}
         className={item + " relative justify-center"}
       >
@@ -628,7 +689,7 @@ function FinanceNav({
       </Link>
     );
   return (
-    <Collapsible defaultOpen={active} className="space-y-1">
+    <Collapsible open={open} onOpenChange={setOpen} className="space-y-1">
       <CollapsibleTrigger
         data-active={active}
         className={`jacoby-nav-link group/finance flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm ${active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent/50"}`}
@@ -639,14 +700,7 @@ function FinanceNav({
         <ChevronDown className="h-4 w-4 transition-transform group-data-[state=open]/finance:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-1 pl-4">
-        {[
-          ["/contas-a-pagar", "Contas a pagar"],
-          ["/contas-a-receber", "Contas a receber"],
-          ["/centros-de-custo", "Centros de custo"],
-          ["/bancos", "Bancos e contas"],
-          ["/cartoes", "Cartões de crédito"],
-          ["/relatorios-financeiros", "Relatórios"],
-        ].map(([to, label]) => (
+        {links.map(([to, label]) => (
           <Link
             key={to}
             to={to}

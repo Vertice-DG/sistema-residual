@@ -2,6 +2,9 @@ export type FinanceKind = "payable" | "receivable";
 export type FinanceAccount = {
   id: string;
   kind: FinanceKind;
+  payable_plan_id?: string | null;
+  payable_part?: number | null;
+  payable_parts?: number | null;
   recurrence_id?: string | null;
   occurrence_on?: string | null;
   recurrence_overridden?: boolean;

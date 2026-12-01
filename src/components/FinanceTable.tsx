@@ -54,6 +54,8 @@ export function FinanceTable({
   today,
   showDeleted,
   centers,
+  showCostCenters = true,
+  categories,
   banks,
   pending,
   busy,
@@ -72,6 +74,8 @@ export function FinanceTable({
   today: string;
   showDeleted: boolean;
   centers: Named[] | undefined;
+  showCostCenters?: boolean;
+  categories?: { name: string; color?: string }[];
   banks: Named[] | undefined;
   /** Baixas em andamento, já pintadas antes da resposta do servidor. */
   pending: Record<string, string | null>;
@@ -92,7 +96,7 @@ export function FinanceTable({
     "Vencimento",
     "Descrição",
     payable ? "Fornecedor" : "Cliente",
-    "Centro de custo",
+    ...(showCostCenters ? ["Centro de custo"] : []),
     "Banco / conta",
     "Valor",
     "Situação",
@@ -172,10 +176,34 @@ export function FinanceTable({
                           : row.source === "billing"
                             ? "Vinculado ao Faturamento"
                             : "Cadastro manual"}
-                        {!card && row.category ? ` · ${row.category}` : ""}
+                        {!card && row.category && (
+                          <span
+                            className="ml-2 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5"
+                            style={{
+                              backgroundColor:
+                                (categories?.find((c) => c.name === row.category)?.color ||
+                                  "#16a34a") + "18",
+                            }}
+                          >
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{
+                                backgroundColor:
+                                  categories?.find((c) => c.name === row.category)?.color ||
+                                  "#16a34a",
+                              }}
+                            />
+                            {row.category}
+                          </span>
+                        )}
                       </span>
                     </span>
                   </span>
+                  {row.manual?.payable_plan_id && (
+                    <span className="block text-xs text-muted-foreground">
+                      Parcela {row.manual.payable_part}/{row.manual.payable_parts}
+                    </span>
+                  )}
                   {row.manual?.recurrence_id && (
                     <span className="mt-1 inline-flex items-center gap-1 rounded bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-900 dark:bg-violet-950 dark:text-violet-100">
                       <Repeat className="h-3 w-3" aria-hidden="true" />
@@ -185,21 +213,25 @@ export function FinanceTable({
                   )}
                 </td>
                 <td className={cell}>{row.counterparty || "—"}</td>
-                <td className={cell}>
-                  {card ? (
-                    <span className={`whitespace-nowrap text-xs ${secondary}`}>
-                      Detalhado na fatura
-                    </span>
-                  ) : row.costCenterId ? (
-                    <span
-                      className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${centerTones[Math.max(centerIndex, 0) % centerTones.length]}`}
-                    >
-                      {centers?.[centerIndex]?.name || "Carregando…"}
-                    </span>
-                  ) : (
-                    <span className={`whitespace-nowrap text-xs ${secondary}`}>Sem centro</span>
-                  )}
-                </td>
+                {showCostCenters && (
+                  <>
+                    <td className={cell}>
+                      {card ? (
+                        <span className={`whitespace-nowrap text-xs ${secondary}`}>
+                          Detalhado na fatura
+                        </span>
+                      ) : row.costCenterId ? (
+                        <span
+                          className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${centerTones[Math.max(centerIndex, 0) % centerTones.length]}`}
+                        >
+                          {centers?.[centerIndex]?.name || "Carregando…"}
+                        </span>
+                      ) : (
+                        <span className={`whitespace-nowrap text-xs ${secondary}`}>Sem centro</span>
+                      )}
+                    </td>
+                  </>
+                )}
                 <td className={cell}>
                   {row.bankAccountId ? (
                     banks?.find((b) => b.id === row.bankAccountId)?.name || "Carregando…"
@@ -265,8 +297,8 @@ export function FinanceTable({
                     ) : (
                       <>
                         <IconAction
-                          label={`Centro e banco de ${row.description}`}
-                          title="Centro de custo e banco"
+                          label={`${showCostCenters ? "Centro e banco" : "Banco"} de ${row.description}`}
+                          title={showCostCenters ? "Centro de custo e banco" : "Banco da despesa"}
                           disabled={busy || classifyDisabled}
                           onClick={() => onClassify(source)}
                         >

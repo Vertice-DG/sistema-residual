@@ -19,7 +19,6 @@ import {
   type WasteContent,
   type ConsultingContent,
 } from "@/lib/proposals";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 type Bill = Proposal & {
@@ -52,39 +51,34 @@ function Finance() {
   });
   return (
     <main className="mx-auto max-w-5xl space-y-5 p-4 md:p-8">
-      <h1 className="text-2xl font-bold">Financeiro</h1>
-      <Tabs defaultValue="faturamento">
-        <TabsList aria-label="Financeiro">
-          <TabsTrigger value="faturamento">Faturamento</TabsTrigger>
-        </TabsList>
-        <TabsContent className="space-y-4" value="faturamento">
-          {list.isLoading ? (
-            "Carregando propostas aprovadas…"
-          ) : list.isError ? (
-            <p role="alert">{list.error.message}</p>
-          ) : !list.data?.length ? (
-            "Nenhuma retirada para faturar nesta página."
-          ) : (
-            <div className="overflow-hidden rounded-xl border bg-card divide-y">
-              {list.data.slice(0, 25).map((p) => (
-                <BillingRow key={p.id} p={p} />
-              ))}
-            </div>
-          )}
-          <div className="flex gap-2">
-            {page > 0 && (
-              <Button variant="outline" onClick={() => setPage(page - 1)}>
-                Anterior
-              </Button>
-            )}
-            {(list.data?.length ?? 0) > 25 && (
-              <Button variant="outline" onClick={() => setPage(page + 1)}>
-                Próxima
-              </Button>
-            )}
+      <h1 className="text-2xl font-bold">Receitas</h1>
+      <section className="space-y-4" aria-label="Receitas">
+        {list.isLoading ? (
+          "Carregando propostas aprovadas…"
+        ) : list.isError ? (
+          <p role="alert">{list.error.message}</p>
+        ) : !list.data?.length ? (
+          "Nenhuma retirada para faturar nesta página."
+        ) : (
+          <div className="overflow-hidden rounded-xl border bg-card divide-y">
+            {list.data.slice(0, 25).map((p) => (
+              <BillingRow key={p.id} p={p} />
+            ))}
           </div>
-        </TabsContent>
-      </Tabs>
+        )}
+        <div className="flex gap-2">
+          {page > 0 && (
+            <Button variant="outline" onClick={() => setPage(page - 1)}>
+              Anterior
+            </Button>
+          )}
+          {(list.data?.length ?? 0) > 25 && (
+            <Button variant="outline" onClick={() => setPage(page + 1)}>
+              Próxima
+            </Button>
+          )}
+        </div>
+      </section>
     </main>
   );
 }
@@ -117,12 +111,15 @@ function BillingRow({ p }: { p: Bill }) {
           ? null
           : (p.content as ConsultingContent).monthly_price! + exchangeTotal,
       )
-    : waste.charge_mode === "standby" ? (waste.standby_rate == null ? "Diária a combinar" : money(waste.standby_rate) + " / dia")
-    : totals.length === 1 && totals[0] !== null
-      ? money(totals[0] + exchangeTotal)
-      : totals.length > 1
-        ? "Por material"
-        : "Conferir valor";
+    : waste.charge_mode === "standby"
+      ? waste.standby_rate == null
+        ? "Diária a combinar"
+        : money(waste.standby_rate) + " / dia"
+      : totals.length === 1 && totals[0] !== null
+        ? money(totals[0] + exchangeTotal)
+        : totals.length > 1
+          ? "Por material"
+          : "Conferir valor";
   const due =
     days == null
       ? "Conferir prazo"

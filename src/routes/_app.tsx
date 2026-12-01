@@ -6,7 +6,16 @@ import { ClientImpersonationBanner } from "@/components/ClientImpersonationBanne
 import { useQuery } from "@tanstack/react-query";
 import { getClientIsoWorkspaceId, isoRemoteEnabled } from "@/lib/iso-remote";
 import { IsoShell } from "@/components/iso/IsoShell";
-import { CLIENT_DOCUMENTS_PATH, DOCUMENTS_ONLY, DOCUMENTS_PATH, PROPOSALS_PATH, DUMPSTERS_PATH, WAREHOUSE_PATH, OPERATIONS_PATH, isAllowedInternalPath } from "@/lib/app-mode";
+import {
+  CLIENT_DOCUMENTS_PATH,
+  DOCUMENTS_ONLY,
+  DOCUMENTS_PATH,
+  PROPOSALS_PATH,
+  DUMPSTERS_PATH,
+  WAREHOUSE_PATH,
+  OPERATIONS_PATH,
+  isAllowedInternalPath,
+} from "@/lib/app-mode";
 
 export const Route = createFileRoute("/_app")({
   component: AppLayout,
@@ -14,7 +23,10 @@ export const Route = createFileRoute("/_app")({
 
 function AppLayout() {
   const { user, loading, isAdmin, isClient, hasPermission } = useAuth();
-  const search = useRouterState({ select: (state) => state.location.search }) as { aba?: string; authorization_id?: string };
+  const search = useRouterState({ select: (state) => state.location.search }) as {
+    aba?: string;
+    authorization_id?: string;
+  };
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIso = pathname === "/iso" || pathname.startsWith("/iso/");
   const clientIso = useQuery({
@@ -24,7 +36,7 @@ function AppLayout() {
     retry: false,
     staleTime: 30_000,
   });
-  const clientIsoId = !clientIso.isError ? clientIso.data ?? undefined : undefined;
+  const clientIsoId = !clientIso.isError ? (clientIso.data ?? undefined) : undefined;
   // A prévia ISO usa apenas dados deste navegador. Deixe-a acessível no Vite
   // para revisão visual sem alterar a autenticação do sistema publicado.
   if (import.meta.env.DEV && isIso && !isoRemoteEnabled && !user)
@@ -40,20 +52,43 @@ function AppLayout() {
       </div>
     );
   }
-  if (!user) return <Navigate to="/auth" search={{ autorizacao: pathname === "/integracoes-chatgpt" ? search.authorization_id : undefined }} />;
+  if (!user)
+    return (
+      <Navigate
+        to="/auth"
+        search={{
+          autorizacao: pathname === "/integracoes-chatgpt" ? search.authorization_id : undefined,
+        }}
+      />
+    );
   // A gestão de acessos continua disponível aos administradores neste modo.
   if (DOCUMENTS_ONLY) {
-    if (isClient ? pathname !== CLIENT_DOCUMENTS_PATH : !isAllowedInternalPath(pathname) && !(isAdmin && pathname === "/users"))
+    if (
+      isClient
+        ? pathname !== CLIENT_DOCUMENTS_PATH
+        : !isAllowedInternalPath(pathname) && !(isAdmin && pathname === "/users")
+    )
       return <Navigate to={isClient ? CLIENT_DOCUMENTS_PATH : DOCUMENTS_PATH} replace />;
   }
-  if (pathname === "/clientes" && (isClient || !hasPermission("clients"))) return <Navigate to={DOCUMENTS_PATH} replace />;
-  if (pathname === "/financeiro-propostas" && (isClient || !hasPermission("finance"))) return <Navigate to={DOCUMENTS_PATH} replace />;
-  if (pathname === OPERATIONS_PATH && (isClient || !hasPermission("operations"))) return <Navigate to={DOCUMENTS_PATH} replace />;
-  if (pathname === WAREHOUSE_PATH && (isClient || !hasPermission("warehouse"))) return <Navigate to={DOCUMENTS_PATH} replace />;
+  if (pathname === "/clientes" && (isClient || !hasPermission("clients")))
+    return <Navigate to={DOCUMENTS_PATH} replace />;
+  if (pathname === "/financeiro-propostas" && (isClient || !hasPermission("finance")))
+    return <Navigate to={DOCUMENTS_PATH} replace />;
+  if (pathname === OPERATIONS_PATH && (isClient || !hasPermission("operations")))
+    return <Navigate to={DOCUMENTS_PATH} replace />;
+  if (pathname === WAREHOUSE_PATH && (isClient || !hasPermission("warehouse")))
+    return <Navigate to={DOCUMENTS_PATH} replace />;
   if (!isClient && pathname === DUMPSTERS_PATH && !hasPermission("dumpsters")) {
     return <Navigate to={DOCUMENTS_PATH} replace />;
   }
-  if (!isClient && (pathname === "/contratos-ativos" || pathname === "/contratos" || pathname === PROPOSALS_PATH || pathname.startsWith(`${PROPOSALS_PATH}/`)) && !hasPermission("proposals")) {
+  if (
+    !isClient &&
+    (pathname === "/contratos-ativos" ||
+      pathname === "/contratos" ||
+      pathname === PROPOSALS_PATH ||
+      pathname.startsWith(`${PROPOSALS_PATH}/`)) &&
+    !hasPermission("proposals")
+  ) {
     return <Navigate to={DOCUMENTS_PATH} replace />;
   }
   // O cliente começa pela consulta operacional e navega somente nas áreas do portal.
@@ -66,6 +101,7 @@ function AppLayout() {
       "/financeiro",
       "/contas-a-receber",
       "/contas-a-pagar",
+      "/configuracoes-financeiro",
       "/centros-de-custo",
       "/bancos",
       "/relatorios-financeiros",

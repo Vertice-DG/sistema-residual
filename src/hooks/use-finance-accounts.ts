@@ -52,5 +52,40 @@ export function useFinanceAccounts() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: key }),
   });
-  return { ...query, save };
+  const savePayable = useMutation({
+    mutationFn: async ({
+      values,
+      old,
+      repeat,
+      parts,
+      requestId,
+      color,
+    }: {
+      values: Partial<FinanceAccount>;
+      old?: FinanceAccount;
+      repeat: import("@/lib/finance-recurrence").InlineRecurrence;
+      parts?: number;
+      requestId?: string;
+      color: string;
+    }) => {
+      const { data, error } = await (supabase.rpc as any)("save_payable_with_category", {
+        payload: values,
+        target_id: old?.id || null,
+        expected_updated_at: old?.updated_at || null,
+        repeat_options: repeat,
+        parts: parts ?? null,
+        request_id: requestId ?? null,
+        category_color: color,
+      });
+      if (error) throw new Error(error.message);
+      return data as string;
+    },
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: key }),
+        qc.invalidateQueries({ queryKey: ["finance_categories"] }),
+        qc.invalidateQueries({ queryKey: ["finance-recurrences"] }),
+      ]),
+  });
+  return { ...query, save, savePayable };
 }

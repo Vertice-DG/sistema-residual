@@ -7,6 +7,7 @@ export type CostCenter = {
   kind: "income" | "expense" | "both";
   active: boolean;
   updated_at: string;
+  color?: string;
   opening_balance_cents?: number | null;
   opening_on?: string | null;
 };
@@ -15,6 +16,9 @@ export const compatibleCenter = (center: CostCenter, kind: "payable" | "receivab
 
 export function useCostCenters() {
   return useFinanceRegistry("finance_cost_centers");
+}
+export function useFinanceCategories() {
+  return useFinanceRegistry("finance_categories");
 }
 export function useBanks() {
   return useFinanceRegistry("finance_bank_accounts");
@@ -57,6 +61,7 @@ function useFinanceRegistry(tableName: string) {
         );
       if (!r.data?.length)
         throw new Error("Este cadastro mudou em outra sessão. Atualize antes de salvar.");
+      return r.data[0].id as string;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: key }),
   });

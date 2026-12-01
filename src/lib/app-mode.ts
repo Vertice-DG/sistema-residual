@@ -20,7 +20,12 @@ export const OPERATIONS_PATH = "/operacional" as const;
 export const WAREHOUSE_PATH = "/armazem" as const;
 /** Áreas internas abertas enquanto DOCUMENTS_ONLY estiver ativo. */
 export const isAllowedInternalPath = (pathname: string) =>
-  pathname === "/contratos-ativos" || pathname === "/contratos" || pathname === "/clientes" || pathname === "/financeiro-propostas" ||
+  pathname === "/contratos-ativos" ||
+  pathname === "/contratos" ||
+  pathname === "/clientes" ||
+  pathname === "/financeiro-propostas" ||
+  pathname === "/contas-a-pagar" ||
+  pathname === "/configuracoes-financeiro" ||
   pathname === DOCUMENTS_PATH ||
   pathname === OPERATIONS_PATH ||
   pathname === WAREHOUSE_PATH ||

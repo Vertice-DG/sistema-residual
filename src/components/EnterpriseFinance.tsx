@@ -2,7 +2,12 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
-import { compatibleCenter, useCostCenters, useBanks } from "@/hooks/use-cost-centers";
+import {
+  compatibleCenter,
+  useCostCenters,
+  useBanks,
+  useFinanceCategories,
+} from "@/hooks/use-cost-centers";
 import { useReceiptDetails } from "@/hooks/use-receipt-details";
 import { InlineRecurrenceFields } from "@/components/InlineRecurrenceFields";
 import { useFinanceRecurrences } from "@/hooks/use-finance-recurrences";
@@ -29,6 +34,8 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { PeriodFilter } from "@/components/PeriodFilter";
 import { PayableAttachments } from "@/components/PayableAttachments";
 import { uploadPayableAttachments } from "@/lib/payable-attachments";
+import { matchesPayableStatus, payableInstallments, payableWeek } from "@/lib/payable-plans";
+import { FinanceCategoryPicker } from "@/components/FinanceCategoryPicker";
 import { FinanceTable } from "@/components/FinanceTable";
 const money = (cents: number) =>
   (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -36,14 +43,20 @@ const date = (value: string | null) =>
   value ? value.split("-").reverse().join("/") : "Sem previsão";
 const selectClass = "h-10 w-full rounded-md border bg-background px-3 text-sm";
 const accountTitles = {
-  payable: "Contas a pagar",
-  receivable: "Contas a receber",
+  payable: "Despesas",
+  receivable: "Receitas",
 } as const;
 type Draft = {
+  requestId?: string;
+  paymentMode?: "single" | "recurring" | "installments";
+  parts?: number;
+  alreadyPaid?: boolean;
+  paidOn?: string;
   repeat?: InlineRecurrence;
   description: string;
   counterparty: string;
   category: string;
+  categoryColor?: string;
   cost_center_id: string;
   bank_account_id: string;
   value: string;
@@ -56,8 +69,10 @@ type Draft = {
 export function EnterpriseFinance({
   kind,
   focus,
+  embedded = false,
 }: {
   kind: FinanceKind;
+  embedded?: boolean;
   focus?: "overdue" | "urgent";
 }) {
   const payable = kind === "payable";
@@ -65,7 +80,9 @@ export function EnterpriseFinance({
   const recurring = useFinanceRecurrences();
   const credit = useCreditCards();
   const centers = useCostCenters();
+  const categories = useFinanceCategories();
   const banks = useBanks();
+  const [bankDraft, setBankDraft] = useState<string | null>(null);
   const receiptDetails = useReceiptDetails();
   const [classification, setClassification] = useState<{
     row: FinanceRow;
@@ -167,11 +184,7 @@ export function EnterpriseFinance({
           `${r.description} ${r.counterparty} ${r.category}`
             .toLocaleLowerCase("pt-BR")
             .includes(search.toLocaleLowerCase("pt-BR"))) &&
-        (status === "all" ||
-          (status === "open" && !r.settledOn) ||
-          (status === "settled" && !!r.settledOn) ||
-          (status === "overdue" && !r.settledOn && !!r.dueOn && r.dueOn < today) ||
-          (status === "urgent" && !r.settledOn && !!r.dueOn && r.dueOn <= today)),
+        matchesPayableStatus(r, status, today),
     )
     .sort((a, b) => (a.dueOn || "9999").localeCompare(b.dueOn || "9999"));
   const flowError = [
@@ -199,8 +212,10 @@ export function EnterpriseFinance({
   ].some((q) => q.isLoading);
   const busy =
     uploading ||
+    banks.save.isPending ||
     recurring.deletePayableSeries.isPending ||
     accounts.save.isPending ||
+    accounts.savePayable.isPending ||
     credit.settle.isPending ||
     recurring.saveInline.isPending ||
     flow.settleReceivable.isPending ||
@@ -209,6 +224,9 @@ export function EnterpriseFinance({
     toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
   const newAccount = () =>
     setDraft({
+      requestId: crypto.randomUUID(),
+      paymentMode: "single",
+      parts: 2,
       description: "",
       counterparty: "",
       category: "",
@@ -223,6 +241,8 @@ export function EnterpriseFinance({
     e.preventDefault();
     if (!draft) return;
     try {
+      if (!draft.old && draft.alreadyPaid && (!draft.paidOn || draft.paidOn > today))
+        throw new Error("Informe a data do pagamento, até hoje.");
       const values = {
         description: draft.description.trim(),
         counterparty: draft.counterparty.trim(),
@@ -233,12 +253,26 @@ export function EnterpriseFinance({
         due_on: draft.due_on,
         notes: draft.notes,
         kind: draft.kind,
+        ...(!draft.old && draft.kind === "payable" && draft.alreadyPaid
+          ? { settled_on: draft.paidOn }
+          : {}),
       };
       if (draft.kind === "payable") {
-        const accountId = await recurring.saveInline.mutateAsync({
+        const installment = !draft.old && draft.paymentMode === "installments";
+        if (installment) payableInstallments(values.amount_cents, draft.parts ?? 2, values.due_on);
+        const accountId = await accounts.savePayable.mutateAsync({
           old: draft.old,
           values,
-          repeat: draft.repeat || inlineRecurrence(),
+          parts: installment ? (draft.parts ?? 2) : undefined,
+          requestId: draft.requestId,
+          color:
+            draft.categoryColor ||
+            categories.data?.find((c) => c.name === draft.category)?.color ||
+            "#16a34a",
+          repeat:
+            (!draft.old && draft.paymentMode === "single") || draft.old?.payable_plan_id
+              ? inlineRecurrence()
+              : draft.repeat || inlineRecurrence(),
         });
         if (draft.files?.length) {
           setUploading(true);
@@ -404,17 +438,67 @@ export function EnterpriseFinance({
     }
   };
   return (
-    <div className="mx-auto min-w-0 max-w-[1500px] space-y-5 p-4 sm:p-6">
-      <header>
-        <h1 className="text-3xl font-bold">{accountTitles[kind]}</h1>
-      </header>
+    <div
+      className={
+        embedded ? "min-w-0 space-y-5 pt-3" : "mx-auto min-w-0 max-w-[1500px] space-y-5 p-4 sm:p-6"
+      }
+    >
+      {!embedded && (
+        <header>
+          <h1 className="text-3xl font-bold">{accountTitles[kind]}</h1>
+        </header>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PeriodFilter value={period} onChange={setPeriod} />
         <Button onClick={newAccount}>
           <Plus className="mr-2 h-4 w-4" />
-          Nova conta {payable ? "a pagar" : "a receber"}
+          {payable ? "Nova Despesa" : "Nova conta a receber"}
         </Button>
       </div>
+      {payable && (
+        <div className="flex flex-wrap gap-2" aria-label="Filtros rápidos de contas a pagar">
+          {(
+            [
+              ["today", "A pagar hoje"],
+              ["week", "Nesta semana"],
+              ["overdue", "Vencidas"],
+              ["open", "Em aberto"],
+              ["settled", "Pagas"],
+            ] as const
+          ).map(([value, label]) => (
+            <Button
+              key={value}
+              size="sm"
+              variant={status === value ? "default" : "outline"}
+              aria-pressed={status === value}
+              onClick={() => {
+                setShowDeleted(false);
+                setStatus(value);
+                setPeriod(
+                  value === "today"
+                    ? { kind: "range", from: today, to: today }
+                    : value === "week"
+                      ? { kind: "range", ...payableWeek(today) }
+                      : { kind: "all" },
+                );
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setStatus("all");
+              setPeriod({ kind: "month", month: today.slice(0, 7) });
+              setShowDeleted(false);
+            }}
+          >
+            Limpar filtros
+          </Button>
+        </div>
+      )}
       {(accounts.error || flowError) && (
         <div
           role="alert"
@@ -472,21 +556,25 @@ export function EnterpriseFinance({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <select
-            aria-label="Filtrar por centro de custo"
-            className={`${selectClass} h-9 w-auto max-w-52`}
-            value={centerFilter}
-            onChange={(e) => setCenterFilter(e.target.value)}
-          >
-            <option value="">Todos os centros</option>
-            <option value="none">Sem centro de custo</option>
-            {(centers.data || []).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-                {c.active ? "" : " (desativado)"}
-              </option>
-            ))}
-          </select>
+          {!payable && (
+            <>
+              <select
+                aria-label="Filtrar por centro de custo"
+                className={`${selectClass} h-9 w-auto max-w-52`}
+                value={centerFilter}
+                onChange={(e) => setCenterFilter(e.target.value)}
+              >
+                <option value="">Todos os centros</option>
+                <option value="none">Sem centro de custo</option>
+                {(centers.data || []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {c.active ? "" : " (desativado)"}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
           <select
             aria-label="Filtrar por banco"
             className={`${selectClass} h-9 w-auto max-w-52`}
@@ -508,6 +596,12 @@ export function EnterpriseFinance({
             value={status}
             onChange={(e) => setStatus(e.target.value)}
           >
+            {payable && (
+              <>
+                <option value="today">A pagar hoje</option>
+                <option value="week">A pagar nesta semana</option>
+              </>
+            )}
             <option value="all">Todas as situações</option>
             <option value="open">Em aberto</option>
             <option value="urgent">Vencidas e de hoje</option>
@@ -524,6 +618,8 @@ export function EnterpriseFinance({
           today={today}
           showDeleted={showDeleted}
           centers={centers.data}
+          showCostCenters={!payable}
+          categories={categories.data}
           banks={banks.data}
           pending={optimistic}
           busy={busy}
@@ -543,6 +639,7 @@ export function EnterpriseFinance({
           }
           onEdit={(row) =>
             setDraft({
+              paymentMode: row.manual?.recurrence_id ? "recurring" : "single",
               repeat: inlineRecurrence(
                 recurring.data?.find((r) => r.id === row.manual?.recurrence_id),
               ),
@@ -551,6 +648,8 @@ export function EnterpriseFinance({
               description: row.description,
               counterparty: row.counterparty,
               category: row.category,
+              categoryColor:
+                categories.data?.find((c) => c.name === row.category)?.color || "#16a34a",
               cost_center_id: row.costCenterId || "",
               bank_account_id: row.bankAccountId || "",
               value: (row.amountCents / 100).toFixed(2).replace(".", ","),
@@ -591,7 +690,7 @@ export function EnterpriseFinance({
         }}
       >
         <DialogContent>
-          <DialogTitle>Centro de custo e banco</DialogTitle>
+          <DialogTitle>{payable ? "Banco da despesa" : "Centro de custo e banco"}</DialogTitle>
           <DialogDescription>
             {classification?.row.description}. Classificação opcional deste lançamento, inclusive
             após a baixa. Não altera o valor, a data ou a nota do Faturamento.
@@ -622,35 +721,45 @@ export function EnterpriseFinance({
                     });
                   }
                   setClassification(null);
-                  toast.success("Centro e banco salvos neste lançamento.");
+                  toast.success(
+                    payable
+                      ? "Banco salvo nesta despesa."
+                      : "Centro e banco salvos neste lançamento.",
+                  );
                 } catch (e) {
                   fail(e);
                 }
               }}
             >
-              <div>
-                <Label htmlFor="receipt-center">Centro de custo</Label>
-                <select
-                  id="receipt-center"
-                  className={selectClass}
-                  value={classification.center}
-                  onChange={(e) => setClassification({ ...classification, center: e.target.value })}
-                >
-                  <option value="">Sem centro de custo</option>
-                  {(centers.data || [])
-                    .filter(
-                      (c) =>
-                        (c.active && compatibleCenter(c, classification.row.kind)) ||
-                        c.id === classification.center,
-                    )
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                        {c.active ? "" : " (desativado)"}
-                      </option>
-                    ))}
-                </select>
-              </div>
+              {!payable && (
+                <>
+                  <div>
+                    <Label htmlFor="receipt-center">Centro de custo</Label>
+                    <select
+                      id="receipt-center"
+                      className={selectClass}
+                      value={classification.center}
+                      onChange={(e) =>
+                        setClassification({ ...classification, center: e.target.value })
+                      }
+                    >
+                      <option value="">Sem centro de custo</option>
+                      {(centers.data || [])
+                        .filter(
+                          (c) =>
+                            (c.active && compatibleCenter(c, classification.row.kind)) ||
+                            c.id === classification.center,
+                        )
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                            {c.active ? "" : " (desativado)"}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </>
+              )}
               <div>
                 <Label htmlFor="receipt-bank">
                   {classification.row.kind === "receivable"
@@ -675,8 +784,7 @@ export function EnterpriseFinance({
                 </select>
               </div>
               <p className="text-xs text-muted-foreground">
-                Cadastre as opções em Financeiro → Centros de custo ou Bancos e contas. O banco é
-                apenas identificado; nenhuma movimentação bancária é executada.
+                O banco é apenas identificado; nenhuma movimentação bancária é executada.
               </p>
               <div className="flex justify-end gap-2">
                 <Button
@@ -707,13 +815,20 @@ export function EnterpriseFinance({
       >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogTitle>
-            {draft?.old ? "Editar conta" : "Nova conta"}{" "}
-            {draft?.kind === "payable" ? "a pagar" : "a receber"}
+            {draft?.kind === "payable"
+              ? draft.old
+                ? "Editar Despesa"
+                : "Nova Despesa"
+              : draft?.old
+                ? "Editar conta a receber"
+                : "Nova conta a receber"}
           </DialogTitle>
           <DialogDescription>
             {draft?.old?.recurrence_id
               ? "Você está editando somente esta ocorrência. Use Repetir esta despesa para escolher entre alterar somente esta conta ou as próximas."
-              : "Cadastro operacional do Financeiro. Ative Repetir esta despesa para torná-la recorrente."}
+              : draft?.old?.payable_plan_id
+                ? "As alterações afetam somente esta parcela. As demais parcelas são preservadas."
+                : "Escolha uma conta avulsa, uma despesa recorrente ou um parcelamento."}
           </DialogDescription>
           {draft && (
             <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
@@ -728,7 +843,9 @@ export function EnterpriseFinance({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="finance-value">Valor (R$)</Label>
+                <Label htmlFor="finance-value">
+                  {draft.paymentMode === "installments" ? "Valor total (R$)" : "Valor (R$)"}
+                </Label>
                 <Input
                   id="finance-value"
                   inputMode="decimal"
@@ -762,37 +879,48 @@ export function EnterpriseFinance({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="finance-category">Categoria</Label>
-                <Input
-                  id="finance-category"
-                  maxLength={200}
-                  placeholder="Ex.: aluguel, pessoal, serviços"
+                <FinanceCategoryPicker
                   value={draft.category}
-                  onChange={(e) => setDraft({ ...draft, category: e.target.value })}
+                  color={draft.categoryColor || "#16a34a"}
+                  categories={categories.data || []}
+                  disabled={busy || categories.isLoading || !!categories.error}
+                  onChange={(category, categoryColor) =>
+                    setDraft({ ...draft, category, categoryColor })
+                  }
                 />
+                {categories.error && (
+                  <p role="alert" className="text-xs text-destructive">
+                    Não foi possível carregar as categorias. Tente novamente.
+                  </p>
+                )}
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="finance-center">Centro de custo</Label>
-                <select
-                  id="finance-center"
-                  className={selectClass}
-                  value={draft.cost_center_id}
-                  onChange={(e) => setDraft({ ...draft, cost_center_id: e.target.value })}
-                >
-                  <option value="">Sem centro de custo</option>
-                  {(centers.data || [])
-                    .filter(
-                      (c) =>
-                        (c.active && compatibleCenter(c, draft.kind)) ||
-                        c.id === draft.cost_center_id,
-                    )
-                    .map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                        {c.active ? "" : " (desativado)"}
-                      </option>
-                    ))}
-                </select>
-              </div>
+              {!payable && (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="finance-center">Centro de custo</Label>
+                    <select
+                      id="finance-center"
+                      className={selectClass}
+                      value={draft.cost_center_id}
+                      onChange={(e) => setDraft({ ...draft, cost_center_id: e.target.value })}
+                    >
+                      <option value="">Sem centro de custo</option>
+                      {(centers.data || [])
+                        .filter(
+                          (c) =>
+                            (c.active && compatibleCenter(c, draft.kind)) ||
+                            c.id === draft.cost_center_id,
+                        )
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                            {c.active ? "" : " (desativado)"}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="finance-bank">
                   Banco / conta {draft.kind === "receivable" ? "de entrada" : "de saída"}
@@ -813,17 +941,123 @@ export function EnterpriseFinance({
                       </option>
                     ))}
                 </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="link"
+                  className="h-auto px-0 text-xs"
+                  disabled={busy}
+                  onClick={() => setBankDraft("")}
+                >
+                  + Cadastrar banco / conta
+                </Button>
               </div>
-              {draft.kind === "payable" && (
-                <div className="sm:col-span-2">
-                  <InlineRecurrenceFields
-                    value={draft.repeat || inlineRecurrence()}
-                    onChange={(repeat) => setDraft({ ...draft, repeat })}
-                    existing={!!draft.old?.recurrence_id}
-                    start={draft.due_on}
+              {draft.kind === "payable" && !draft.old && (
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="finance-payment-mode">Forma de lançamento</Label>
+                  <select
+                    id="finance-payment-mode"
+                    className={selectClass}
                     disabled={busy}
-                  />
+                    value={draft.paymentMode || "single"}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        paymentMode: e.target.value as Draft["paymentMode"],
+                        repeat: { ...inlineRecurrence(), enabled: e.target.value === "recurring" },
+                      })
+                    }
+                  >
+                    <option value="single">Conta avulsa</option>
+                    <option value="recurring">Despesa recorrente</option>
+                    <option value="installments">Parcelamento</option>
+                  </select>
                 </div>
+              )}
+              {draft.kind === "payable" && !draft.old && draft.paymentMode === "installments" && (
+                <div className="space-y-3 rounded-lg border bg-muted/20 p-3 sm:col-span-2">
+                  <Label htmlFor="finance-parts">Número de parcelas mensais</Label>
+                  <Input
+                    id="finance-parts"
+                    type="number"
+                    min={2}
+                    max={120}
+                    step={1}
+                    required
+                    value={draft.parts ?? 2}
+                    disabled={busy}
+                    onChange={(e) => setDraft({ ...draft, parts: Number(e.target.value) })}
+                  />
+                  <InstallmentPreview
+                    value={draft.value}
+                    count={draft.parts ?? 2}
+                    due={draft.due_on}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    O valor total será dividido entre as parcelas. O vencimento informado é o da
+                    primeira parcela. Cada parcela tem sua própria baixa. Os anexos enviados agora
+                    ficam na primeira parcela; as demais também permitem anexar arquivos.
+                  </p>
+                </div>
+              )}
+              {draft.kind === "payable" &&
+                !draft.old?.payable_plan_id &&
+                (draft.paymentMode === "recurring" || !!draft.old) && (
+                  <div className="sm:col-span-2">
+                    <InlineRecurrenceFields
+                      value={draft.repeat || inlineRecurrence()}
+                      onChange={(repeat) => setDraft({ ...draft, repeat })}
+                      existing={!!draft.old?.recurrence_id}
+                      start={draft.due_on}
+                      disabled={busy}
+                    />
+                  </div>
+                )}
+              {draft.kind === "payable" && !draft.old && (
+                <section
+                  className="space-y-3 rounded-lg border bg-emerald-50/40 p-3 dark:bg-emerald-950/20 sm:col-span-2"
+                  aria-label="Pagamento da despesa"
+                >
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      checked={!!draft.alreadyPaid}
+                      disabled={busy}
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          alreadyPaid: event.target.checked,
+                          paidOn: draft.paidOn || today,
+                        })
+                      }
+                    />
+                    {draft.paymentMode === "installments" ? "Primeira parcela já paga" : "Já paga"}
+                  </label>
+                  {draft.alreadyPaid && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="finance-paid-on">Data do pagamento</Label>
+                      <Input
+                        id="finance-paid-on"
+                        type="date"
+                        required
+                        max={today}
+                        disabled={busy}
+                        value={draft.paidOn || ""}
+                        onChange={(event) => setDraft({ ...draft, paidOn: event.target.value })}
+                      />
+                    </div>
+                  )}
+                  {draft.alreadyPaid &&
+                    (draft.paymentMode === "installments" || draft.paymentMode === "recurring") && (
+                      <p className="text-xs text-muted-foreground">
+                        A baixa será registrada somente{" "}
+                        {draft.paymentMode === "installments"
+                          ? "na primeira parcela"
+                          : "nesta ocorrência"}
+                        . As próximas continuarão em aberto.
+                      </p>
+                    )}
+                </section>
               )}
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="finance-notes">Observações</Label>
@@ -860,11 +1094,67 @@ export function EnterpriseFinance({
                   Cancelar
                 </Button>
                 <Button disabled={busy || recurring.isLoading || !!recurring.error}>
-                  {busy ? "Salvando…" : "Salvar conta"}
+                  {busy ? "Salvando…" : payable ? "Salvar despesa" : "Salvar conta"}
                 </Button>
               </div>
             </form>
           )}
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={bankDraft !== null}
+        onOpenChange={(open) => {
+          if (!open && !banks.save.isPending) setBankDraft(null);
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>Cadastrar banco / conta</DialogTitle>
+          <DialogDescription>
+            O cadastro ficará salvo nas Configurações e será selecionado nesta despesa.
+          </DialogDescription>
+          <form
+            className="space-y-4"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!bankDraft?.trim()) return;
+              try {
+                const id = await banks.save.mutateAsync({ values: { name: bankDraft.trim() } });
+                setDraft((current) => (current ? { ...current, bank_account_id: id } : current));
+                setBankDraft(null);
+                toast.success("Banco / conta cadastrado.");
+              } catch (error) {
+                fail(error);
+              }
+            }}
+          >
+            <div className="space-y-2">
+              <Label htmlFor="inline-bank-name">Nome do banco / conta</Label>
+              <Input
+                autoFocus
+                required
+                maxLength={120}
+                id="inline-bank-name"
+                placeholder="Ex.: Itaú — Conta principal"
+                value={bankDraft || ""}
+                disabled={banks.save.isPending}
+                onChange={(event) => setBankDraft(event.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={banks.save.isPending}
+                onClick={() => setBankDraft(null)}
+              >
+                Cancelar
+              </Button>
+              <Button disabled={banks.save.isPending || !bankDraft?.trim()}>
+                {banks.save.isPending ? "Salvando…" : "Salvar banco / conta"}
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
       <Dialog
@@ -971,4 +1261,25 @@ export function EnterpriseFinance({
       )}
     </div>
   );
+}
+
+function InstallmentPreview({ value, count, due }: { value: string; count: number; due: string }) {
+  try {
+    const parts = payableInstallments(parseFinanceMoney(value), count, due);
+    return (
+      <div className="max-h-40 space-y-1 overflow-y-auto text-sm" aria-label="Prévia das parcelas">
+        {parts.map((p) => (
+          <p key={p.number}>
+            {p.number}/{count} · {date(p.dueOn)} · {money(p.amountCents)}
+          </p>
+        ))}
+      </div>
+    );
+  } catch (error) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {error instanceof Error ? error.message : "Confira o parcelamento."}
+      </p>
+    );
+  }
 }
