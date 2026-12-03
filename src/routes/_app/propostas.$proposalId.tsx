@@ -44,7 +44,7 @@ import {
 } from "@/lib/proposals";
 import { useEquipmentTypes } from "@/lib/dumpsters";
 import { ProposalCustomer } from "@/components/proposals/ProposalCustomer";
-import { CnpjInput, MoneyInput, PriceGroupsEditor, ScopeEditor } from "@/components/proposals/ProposalFields";
+import { CnpjInput, MoneyInput, PriceGroupsEditor, FreightsEditor, ScopeEditor } from "@/components/proposals/ProposalFields";
 import { MissingTable, StatusDialog, useProposalPdf } from "@/components/proposals/ProposalActions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -353,7 +353,10 @@ function ProposalEditorPage() {
                 </div>
               </Card>
 
-              {!standbyOnly && <Card title="Preços" description="Cada grupo vira uma tabela no PDF. Deixe o valor em branco para sair “A combinar”.">
+              {standbyOnly && <Card title="Fretes" description="Adicione os fretes necessários. Os valores serão somados; em branco, o valor fica a combinar.">
+                <FreightsEditor items={waste.freights ?? []} onChange={freights => setWaste({ freights })} disabled={locked} />
+              </Card>}
+              {!standbyOnly && <Card title="Preços" description="Cada grupo vira uma tabela no PDF. Os fretes do mesmo grupo são somados. Deixe o valor em branco para sair “A combinar”.">
                 <PriceGroupsEditor groups={waste.groups} onChange={(groups) => setWaste({ groups })} disabled={locked} />
                 {form.template === "residuos_cacamba" && (
                   <div className="mt-4 grid gap-3 border-t pt-4">
@@ -413,6 +416,9 @@ function ProposalEditorPage() {
               </Card>
               <Card title="Entregáveis" description="Um por linha.">
                 <Textarea rows={5} value={consulting.deliverables.join("\n")} onChange={(e) => setConsulting({ deliverables: e.target.value.split("\n") })} />
+              </Card>
+              <Card title="Fretes" description="Adicione os fretes necessários para esta assessoria. Os valores dos fretes serão somados.">
+                <FreightsEditor items={consulting.freights ?? []} onChange={freights => setConsulting({ freights })} disabled={locked} />
               </Card>
               <Card title="Condições comerciais">
                 <div className="grid gap-3 sm:grid-cols-2">

@@ -5,42 +5,37 @@ export function minimumUnits(item: PriceItem) {
   const weight = unit === "kg" || unit === "tonelada";
   if (!minimum) return weight && unit === "kg" ? 1000 : 1;
   const match = minimum.match(
-    /^(\d+(?:\.\d{3})*(?:,\d+)?)\s*(kg|quilos?|toneladas?|t|caçambas?|viagens|viagem|m³|unidades?|litros?|mês)?$/,
+    /^(\d+(?:\.\d{3})*(?:,\d+)?)\s*(kg|quilos?|toneladas?|t|caçambas?|viagens|viagem|m³|unidades?|litros?|mês|meses)?$/,
   );
   if (!match) return null;
   const amount = Number(match[1].replace(/\./g, "").replace(",", ".")),
     basis = match[2] || unit;
   if (weight && /^(kg|quilo|t)/.test(basis))
     return (amount * (basis.startsWith("t") ? 1000 : 1)) / (unit === "kg" ? 1 : 1000);
-  return basis === unit || basis === unit + "s" ? amount : null;
+  return basis === unit || basis === unit + "s" || (unit === "viagem" && basis === "viagens") || (unit === "mês" && basis === "meses") ? amount : null;
 }
 export const isFreight = (i: PriceItem) =>
   i.freight ?? /\b(frete|transporte)\b/i.test(i.description);
 export function freightLast(items: PriceItem[]) {
   return [...items.filter(item => !isFreight(item)), ...items.filter(isFreight)];
 }
+/** Fretes do mesmo grupo são cumulativos. Qualquer valor indefinido exige conferência. */
+export function freightTotal(items: PriceItem[]): number | null {
+  let cents = 0;
+  for (const freight of items.filter(isFreight)) {
+    const units = minimumUnits(freight);
+    if (units === null || freight.price == null || !Number.isFinite(freight.price) || freight.price < 0) return null;
+    cents += Math.round(freight.price * units * 100);
+  }
+  return cents / 100;
+}
 export function billingLines(group: PriceGroup) {
-  const freight = group.items.filter(isFreight);
-  return group.items
-    .filter((i) => !freight.includes(i))
-    .map((item) => {
-      const units = minimumUnits(item),
-        base = units !== null && item.price != null ? units * item.price : null;
-      const f = freight[0],
-        freightUnits = f ? minimumUnits(f) : null;
-      const shipping = !freight.length
-        ? 0
-        : freight.length === 1 && f.price != null && freightUnits !== null
-          ? f.price * freightUnits
-          : null;
-      return {
-        item,
-        units,
-        base,
-        shipping,
-        total: base !== null && shipping !== null ? base + shipping : null,
-      };
-    });
+  const shipping = freightTotal(group.items);
+  return group.items.filter(item => !isFreight(item)).map(item => {
+    const units = minimumUnits(item);
+    const base = units !== null && item.price != null ? units * item.price : null;
+    return { item, units, base, shipping, total: base !== null && shipping !== null ? base + shipping : null };
+  });
 }
 export function executionDays(w: WasteContent) {
   if (!w.payment_terms?.trim()) return Number.isInteger(w.due_days) ? w.due_days : null;

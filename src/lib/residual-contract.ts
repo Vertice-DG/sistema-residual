@@ -19,10 +19,12 @@ import {
   type Proposal,
   type WasteContent,
   type ConsultingContent,
+  type PriceItem,
 } from "./proposals";
 export function contractDraft(p: Proposal, address: string) {
   const waste = isWaste(p.template) ? (p.content as WasteContent) : null;
   const consulting = !waste ? (p.content as ConsultingContent) : null;
+  const freightText = (items: PriceItem[] = []) => items.map(i => [i.description, i.price == null ? "A combinar" : money(i.price) + " / " + i.unit, i.minimum && "Faturamento mínimo: " + i.minimum].filter(Boolean).join(" · ")).join("\n");
   const prices = waste
     ? (waste.charge_mode === "standby" ? [] : waste.groups)
         .map((g) =>
@@ -73,11 +75,11 @@ export function contractDraft(p: Proposal, address: string) {
         ]
           .filter(Boolean)
           .join("\n\n"),
-    PREÇOS: prices,
+    PREÇOS: [prices, ((waste?.charge_mode === "standby" ? waste.freights : consulting?.freights)?.length) ? "Fretes\n" + freightText(waste?.charge_mode === "standby" ? waste.freights : consulting?.freights) : ""].filter(Boolean).join("\n\n"),
     PAGAMENTO: terms,
   };
   let body = template;
-  if (waste && standbyClause(waste)) vars.PREÇOS = [prices, standbyClause(waste)].filter(Boolean).join("\n\n");
+  if (waste && standbyClause(waste)) vars.PREÇOS = [vars.PREÇOS, standbyClause(waste)].filter(Boolean).join("\n\n");
   if (waste?.charge_mode === "standby") {
     vars.ESCOPO = [standbyTitle, p.service_address || waste.site, waste.equipment, waste.operational_resources].filter(Boolean).join("\n\n");
     body = body.replace(/CLÁUSULA PRIMEIRA .*?II - DO PRAZO/s, "CLÁUSULA PRIMEIRA – O objeto deste contrato é exclusivamente a disponibilização da carreta por diária de permanência sem movimentação. As condições específicas de coleta, transporte e destinação de resíduos aplicam-se apenas se esses serviços forem contratados separadamente.\n\nOs serviços contratados seguem a proposta {{PROPOSTA}}: {{ESCOPO}}.\n\nII - DO PRAZO");

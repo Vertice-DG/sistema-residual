@@ -1,5 +1,5 @@
 import { wasteScopeIntro, wasteScopeSections } from "./waste-proposal-scope";
-import { freightLast } from "@/lib/proposal-billing";
+import { freightLast, freightTotal, isFreight } from "@/lib/proposal-billing";
 /**
  * PDF das propostas comerciais (A4). Desenhado direto com jsPDF para sair um
  * arquivo leve, com texto selecionável, pronto para enviar pelo WhatsApp.
@@ -26,6 +26,7 @@ import {
   standbyTitle,
   defaultOperationalResources,
   validUntil,
+  type PriceItem,
   type ConsultingContent,
   type ProposalFields,
   type WasteContent,
@@ -373,6 +374,22 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
 
   /* Modelos ---------------------------------------------------------------- */
 
+  function freightRows(items: PriceItem[]) {
+    const rows = items.map(i => [i.description, i.price == null ? "A combinar" : money(i.price), i.price == null ? "" : `por ${i.unit}`, i.minimum]);
+    const freights = items.filter(isFreight);
+    if(freights.length > 1) rows.push(["Total dos fretes", freightTotal(freights) == null ? "A combinar" : money(freightTotal(freights)), "", "Conforme mínimos"]);
+    return rows;
+  }
+  function renderFreights(items: PriceItem[] = []) {
+    if(!items.length) return;
+    tableBlock([
+      { label: "Frete", w: CONTENT_W * .42 },
+      { label: "Valor", w: CONTENT_W * .2, align: "right" as const },
+      { label: "Unidade", w: CONTENT_W * .14 },
+      { label: "Faturamento mínimo", w: CONTENT_W * .24 },
+    ],freightRows(items),{title:"Fretes"});
+  }
+
   function renderWaste(c: WasteContent) {
     paragraph(
       `Atendendo à sua solicitação, temos a satisfação de submeter à sua apreciação nossa proposta para execução dos serviços de ${wasteServiceDescription(c, p.template)}`,
@@ -403,12 +420,7 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
       if (!items.length) continue;
       tableBlock(
         cols,
-        items.map((i) => [
-          i.description,
-          i.price == null ? "A combinar" : money(i.price),
-          i.price == null ? "" : `por ${i.unit}`,
-          i.minimum,
-        ]),
+        freightRows(items),
         { title: g.title },
       );
     }
@@ -423,6 +435,7 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
         { title: "Permanência da carreta" },
       );
     }
+    if (only) renderFreights(c.freights);
     const notes: string[] = [];
     const feeClause = idleFeeClause(c.idle_fee);
     if (!only && c.rental_days) notes.push(`O período de locação da caçamba é de ${c.rental_days} dias.`);
@@ -567,11 +580,13 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
       `Reajuste: anual, a contar da data-base da proposta ou conforme o contrato, pelo índice ${c.adjustment_index || "IPCA"}.`,
     ]);
 
+    renderFreights(c.freights);
     heading("Serviços e custos de terceiros");
     paragraph(
       "Não estão incluídos no valor de gerenciamento os custos cobrados por terceiros, tais como taxas de órgãos ambientais, análises laboratoriais, ensaios, laudos, elaboração de licenças, PGRS, transporte, tratamento, reciclagem, coprocessamento, incineração, disposição em aterro, armazenamento temporário, embalagens, equipamentos e serviços emergenciais de terceiros. Quando necessário, a RESIDUAL solicitará cotações e as submeterá à aprovação prévia da CONTRATANTE.",
     );
 
+    if (c.freights?.length) paragraph("Os fretes discriminados nesta proposta seguem os valores acima; demais custos de terceiros dependem de orçamento e aprovação.");
     if (c.extra_notes.trim()) {
       heading("Observações");
       paragraph(c.extra_notes.trim());

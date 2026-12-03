@@ -43,6 +43,8 @@ export type PriceGroup = { id: string; title: string; items: PriceItem[] };
 
 export const standbyTitle = "Diária de carreta parada sem movimentação";
 export type WasteContent = {
+  /** Fretes próprios da diária de carreta (os demais modelos usam os grupos). */
+  freights?: PriceItem[];
   charge_mode?: "standard" | "standby" | "combined";
   standby_rate?: number | null;
   /** Trecho que completa "coleta, transporte e destinação final de …". */
@@ -65,6 +67,7 @@ export type WasteContent = {
 
 export type ScopeItem = { id: string; title: string; text: string; enabled: boolean };
 export type ConsultingContent = {
+  freights?: PriceItem[];
   scope: ScopeItem[];
   deliverables: string[];
   monthly_price: number | null;
@@ -387,10 +390,11 @@ export const HISTORY_LABEL: Record<HistoryEntry["status"], string> = {
 export function valueSummary(p: Pick<ProposalFields, "template" | "content">): string {
   if (p.template === "assessoria") {
     const c = p.content as ConsultingContent;
-    return c.monthly_price != null ? `${money(c.monthly_price)}/mês` : "";
+    const monthly = c.monthly_price != null ? `${money(c.monthly_price)}/mês` : "Mensalidade a combinar";
+    return monthly + (c.freights?.length ? ` + ${c.freights.length} ${c.freights.length === 1 ? "frete" : "fretes"}` : "");
   }
   const c = p.content as WasteContent;
-  if (c.charge_mode === "standby") return c.standby_rate == null ? "Diária a combinar" : money(c.standby_rate) + " / dia";
+  if (c.charge_mode === "standby") return (c.standby_rate == null ? "Diária a combinar" : money(c.standby_rate) + " / dia") + (c.freights?.length ? ` + ${c.freights.length} ${c.freights.length === 1 ? "frete" : "fretes"}` : "");
   const n = c.groups?.reduce((sum, g) => sum + g.items.length, 0) ?? 0;
   return n ? `${n} ${n === 1 ? "item" : "itens"} de preço` : "";
 }

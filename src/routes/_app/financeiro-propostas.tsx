@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { table } from "@/lib/company";
 import { commercialRpc } from "@/lib/commercial-clients";
-import { billingLines, executionDays, freightLast } from "@/lib/proposal-billing";
+import { billingLines, executionDays, freightLast, freightTotal } from "@/lib/proposal-billing";
 import {
   addDays,
   isWaste,
@@ -105,21 +105,15 @@ function BillingRow({ p }: { p: Bill }) {
     waste?.groups?.flatMap((group) => withdrawalLines(group).map((line) => line.total)) ?? [];
   const exchanges = p.exchanges ?? [];
   const exchangeTotal = exchanges.reduce((sum, e) => sum + Number(e.amount), 0);
+  const extraFreights = waste?.charge_mode === "standby" ? waste.freights ?? [] : !waste ? (p.content as ConsultingContent).freights ?? [] : [];
+  const extraShipping = freightTotal(extraFreights);
+  const monthly = !waste ? (p.content as ConsultingContent).monthly_price : null;
   const value = !waste
-    ? money(
-        (p.content as ConsultingContent).monthly_price == null
-          ? null
-          : (p.content as ConsultingContent).monthly_price! + exchangeTotal,
-      )
+    ? money(monthly == null || extraShipping === null ? null : monthly + extraShipping + exchangeTotal)
     : waste.charge_mode === "standby"
-      ? waste.standby_rate == null
-        ? "Diária a combinar"
-        : money(waste.standby_rate) + " / dia"
-      : totals.length === 1 && totals[0] !== null
-        ? money(totals[0] + exchangeTotal)
-        : totals.length > 1
-          ? "Por material"
-          : "Conferir valor";
+      ? (waste.standby_rate == null ? "Diária a combinar" : money(waste.standby_rate) + " / dia") + (extraFreights.length ? " + fretes " + money(extraShipping) : "")
+      : totals.length === 1 && totals[0] !== null ? money(totals[0] + exchangeTotal)
+      : totals.length > 1 ? "Por material" : "Conferir valor";
   const due =
     days == null
       ? "Conferir prazo"
@@ -149,7 +143,7 @@ function BillingRow({ p }: { p: Bill }) {
         </span>
         <span className="text-right">
           <span className="block text-xs text-muted-foreground">
-            {exchanges.length ? "Com trocas" : waste ? "Mínimo + frete" : "Mensalidade"}
+            {exchanges.length ? "Com trocas" : waste ? "Mínimo + fretes" : extraFreights.length ? "Mensalidade + fretes" : "Mensalidade"}
           </span>
           <strong className="text-sm tabular-nums text-primary">{value}</strong>
         </span>
@@ -191,6 +185,10 @@ function BillingRow({ p }: { p: Bill }) {
           ) : (
             <p>Mensalidade · {money((p.content as ConsultingContent).monthly_price)}</p>
           )}
+          {extraFreights.length > 0 && <section className="space-y-1 text-sm"><h4 className="font-semibold">Fretes</h4>
+            {extraFreights.map(f => <p key={f.id}>{f.description || "Frete"} · {money(f.price)} / {f.unit}{f.minimum && " · mínimo: " + f.minimum}</p>)}
+            <p className="font-semibold">Total dos fretes · {money(extraShipping)}</p>
+          </section>}
         </div>
         <div className="min-w-0 space-y-3 lg:border-l lg:pl-5">
           <p className="text-sm">Retirada em {shortDate(p.pickup_day)}</p>
