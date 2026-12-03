@@ -5,10 +5,11 @@
  * /propostas/<id>           → edição, PDF e controle de envio/aprovação
  */
 import { useEffect, useMemo, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, Eye, FileDown, Loader2, Lock, RotateCcw, Save, Send, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { useProposalDraft } from "@/hooks/use-proposal-draft";
 import { useAuth } from "@/hooks/use-auth";
 import { isMissingTable } from "@/lib/company";
 import {
@@ -53,14 +54,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-type Search = { modelo?: Template; de?: string };
+type Search = { modelo?: Template; de?: string; draft?: string };
 const TEMPLATE_IDS = Object.keys(TEMPLATES) as Template[];
 const FREE_EQUIPMENT = "__livre__";
 
 export const Route = createFileRoute("/_app/propostas/$proposalId")({
-  component: ProposalEditorPage,
+  beforeLoad: ({ params, search }) => {
+    if (params.proposalId === "nova" && !search.draft)
+      throw redirect({ to: "/propostas/$proposalId", params, search: { ...search, draft: crypto.randomUUID() }, replace: true });
+  },
+  component: ProposalEditorRoute,
   validateSearch: (s: Record<string, unknown>): Search => ({
     ...(TEMPLATE_IDS.includes(s.modelo as Template) ? { modelo: s.modelo as Template } : {}),
+    ...(typeof s.draft === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s.draft) ? { draft: s.draft } : {}),
     ...(typeof s.de === "string" && s.de ? { de: s.de } : {}),
   }),
 });
@@ -82,7 +88,16 @@ const blank = (template: Template, year: number, number: number): ProposalFields
   content: defaultContent(template),
 });
 
-function ProposalEditorPage() {
+function ProposalEditorRoute() {
+  const { user } = useAuth();
+  const { proposalId } = Route.useParams();
+  const { draft } = Route.useSearch();
+  const id = proposalId === "nova" ? draft : proposalId;
+  const current = useProposal(id ?? null);
+  return user ? <ProposalEditorPage key={[user.id, id, current.data?.status ?? "rascunho"].join(":")} userId={user.id} existing={current} /> : null;
+}
+
+function ProposalEditorPage({ userId, existing }: { userId: string; existing: ReturnType<typeof useProposal> }) {
   const { proposalId } = Route.useParams();
   const search = Route.useSearch();
   const isNew = proposalId === "nova";
@@ -90,7 +105,8 @@ function ProposalEditorPage() {
   const qc = useQueryClient();
   const { profile, hasPermission } = useAuth();
   const list = useProposals();
-  const existing = useProposal(isNew ? search.de ?? null : proposalId);
+  const id = isNew ? search.draft! : proposalId;
+  const sourceQuery = useProposal(isNew ? search.de ?? null : null);
   const { previewPdf, sharePdf, pdfBusy, pdfDialog } = useProposalPdf();
   const equipmentTypesQuery = useEquipmentTypes();
   const equipmentTypes = equipmentTypesQuery.data ?? [];
@@ -100,36 +116,30 @@ function ProposalEditorPage() {
   const [saving, setSaving] = useState(false);
   const [statusTarget, setStatusTarget] = useState<ProposalStatus | null>(null);
 
-  const saved: Proposal | null = !isNew ? existing.data ?? null : null;
+  const saved = existing.data ?? null;
+  const auto = saved ? saved.status === "rascunho" : isNew;
+  const draft = useProposalDraft(id, userId, profile?.full_name ?? null, auto);
 
-  // Monta o formulário quando os dados chegam (uma única vez por proposta).
   useEffect(() => {
-    setForm(null);
-    setDirty(false);
-  }, [proposalId, search.modelo, search.de]);
-  useEffect(() => {
-    if (form || list.isLoading || existing.isLoading) return;
+    if (form || list.isLoading || existing.isLoading || existing.isError || sourceQuery.isLoading) return;
+    const recovered = auto ? draft.restore(saved?.updated_at ?? null, saved?.content.draft_write_id) : null;
+    if (recovered) { setForm(recovered); return; }
+    const source = saved ?? sourceQuery.data;
     const year = new Date().getFullYear();
-    if (isNew) {
-      const source = search.de ? existing.data : null;
-      const num = nextNumber(list.data ?? [], year);
-      if (source) {
-        const { id: _id, status: _s, sent_on: _so, decided_on: _d, decision_note: _n, history: _h, created_at: _c, updated_at: _u, ...fields } = source;
-        setForm({ ...fields, year, number: num, issued_on: todayIso(), content: structuredClone(source.content) });
-      } else setForm(blank(search.modelo ?? "residuos_peso", year, num));
-    } else if (existing.data) {
-      const { id: _id, status: _s, sent_on: _so, decided_on: _d, decision_note: _n, history: _h, created_at: _c, updated_at: _u, ...fields } = existing.data;
-      setForm(fields);
-    }
-  }, [form, isNew, list.isLoading, list.data, existing.isLoading, existing.data, search.modelo, search.de]);
+    const num = nextNumber(list.data ?? [], year);
+    if (source) {
+      const { id: _id, status: _s, sent_on: _so, decided_on: _d, decision_note: _n, history: _h, created_at: _c, updated_at: _u, ...fields } = source;
+      setForm(saved ? fields : { ...fields, year, number: num, issued_on: todayIso(), content: structuredClone(source.content) });
+    } else if (isNew && !search.de) setForm(blank(search.modelo ?? "residuos_peso", year, num));
+  }, [form, auto, saved, sourceQuery.data, sourceQuery.isLoading, list.isLoading, list.data, existing.isLoading, existing.isError, isNew, search.de, search.modelo]);
 
   // Aviso ao sair com alterações não salvas.
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || auto) return;
     const handler = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, [dirty]);
+  }, [dirty, auto]);
 
   const clientSuggestions = useMemo(() => {
     const byName = new Map<string, Proposal>();
@@ -146,13 +156,17 @@ function ProposalEditorPage() {
         <Button asChild variant="outline" className="mt-4"><Link to="/propostas">Voltar para Propostas</Link></Button>
       </div>
     );
+  if (existing.isError || (!saved && search.de && !sourceQuery.isLoading && !sourceQuery.data))
+    return <p role="alert" className="p-6">Não foi possível carregar a proposta. Recarregue para tentar novamente.</p>;
   if (!form)
     return <div className="flex items-center justify-center gap-2 p-12 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Carregando…</div>;
 
   const locked = saved?.status === "aprovada" || saved?.status === "recusada";
   const status = saved ? displayStatus(saved) : null;
   const update = (patch: Partial<ProposalFields>) => {
-    setForm((f) => (f ? { ...f, ...patch } : f));
+    const next = { ...form, ...patch };
+    setForm(next);
+    if (auto) draft.edit(next);
     setDirty(true);
   };
   const waste = isWaste(form.template) ? (form.content as WasteContent) : null;
@@ -187,7 +201,7 @@ function ProposalEditorPage() {
 
   const save = async (): Promise<string | null> => {
     const problem = validate();
-    if (problem) {
+    if (problem && !auto) {
       toast.error(problem);
       return null;
     }
@@ -206,20 +220,20 @@ function ProposalEditorPage() {
         client_contact: clean(form.client_contact),
       };
       const entry = (s: HistoryEntry["status"]): HistoryEntry => ({ at: new Date().toISOString(), status: s, by: profile?.full_name ?? null });
-      if (isNew) {
-        const newId = await proposalsDb.insert({ ...payload, history: [entry("criada")] });
-        await qc.invalidateQueries({ queryKey: ["proposals"] });
+      if (auto) {
+        draft.edit(payload);
+        await draft.flush();
         setDirty(false);
-        toast.success(`Proposta ${proposalCode(form)} criada.`);
-        void navigate({ to: "/propostas/$proposalId", params: { proposalId: newId }, replace: true });
-        return newId;
+        if (isNew) await navigate({ to: "/propostas/$proposalId", params: { proposalId: id }, replace: true });
+        toast.success("Rascunho salvo.");
+        return id;
       }
       const history = saved?.status !== "rascunho" ? [...(saved?.history ?? []), entry("editada")] : saved.history;
-      await proposalsDb.update(proposalId, { ...payload, history });
-      await Promise.all([qc.invalidateQueries({ queryKey: ["proposals"] }), qc.invalidateQueries({ queryKey: ["proposal", proposalId] })]);
+      await proposalsDb.update(id, { ...payload, history });
+      await Promise.all([qc.invalidateQueries({ queryKey: ["proposals"] }), qc.invalidateQueries({ queryKey: ["proposal", id] })]);
       setDirty(false);
       toast.success("Proposta salva.");
-      return proposalId;
+      return id;
     } catch (error) {
       toast.error(isUniqueViolation(error) ? `Já existe uma proposta ${proposalCode(form)}. Use outro número.` : (error as { message?: string })?.message || "Não foi possível salvar a proposta.");
       return null;
@@ -229,7 +243,10 @@ function ProposalEditorPage() {
   };
 
   const askStatus = async (next: ProposalStatus) => {
-    if (dirty && !(await save())) return;
+    if (next === "enviada" && validate()) { toast.error(validate()); return; }
+    if (auto) {
+      try { await draft.flush(); } catch { toast.error("Salve o rascunho antes de continuar."); return; }
+    } else if (dirty && !(await save())) return;
     setStatusTarget(next);
   };
 
@@ -240,7 +257,7 @@ function ProposalEditorPage() {
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{TEMPLATES[form.template].label}</p>
           <h1 className="text-2xl font-bold tabular-nums max-md:text-xl">
-            {isNew ? "Nova proposta" : proposalCode(form)}
+            {isNew && !saved ? "Nova proposta" : proposalCode(form)}
             {form.client_name && <span className="font-normal text-muted-foreground"> · {form.client_name}</span>}
           </h1>
         </div>
@@ -353,10 +370,10 @@ function ProposalEditorPage() {
                 </div>
               </Card>
 
-              {standbyOnly && <Card title="Fretes" description="Adicione os fretes necessários. Os valores serão somados; em branco, o valor fica a combinar.">
+              {standbyOnly && <Card title="Fretes" description="Informe o valor de cada frete ou deixe em branco para indicar “A combinar”.">
                 <FreightsEditor items={waste.freights ?? []} onChange={freights => setWaste({ freights })} disabled={locked} />
               </Card>}
-              {!standbyOnly && <Card title="Preços" description="Cada grupo vira uma tabela no PDF. Os fretes do mesmo grupo são somados. Deixe o valor em branco para sair “A combinar”.">
+              {!standbyOnly && <Card title="Preços" description="Cada grupo vira uma tabela no PDF. Deixe o valor em branco para sair “A combinar”.">
                 <PriceGroupsEditor groups={waste.groups} onChange={(groups) => setWaste({ groups })} disabled={locked} />
                 {form.template === "residuos_cacamba" && (
                   <div className="mt-4 grid gap-3 border-t pt-4">
@@ -417,7 +434,7 @@ function ProposalEditorPage() {
               <Card title="Entregáveis" description="Um por linha.">
                 <Textarea rows={5} value={consulting.deliverables.join("\n")} onChange={(e) => setConsulting({ deliverables: e.target.value.split("\n") })} />
               </Card>
-              <Card title="Fretes" description="Adicione os fretes necessários para esta assessoria. Os valores dos fretes serão somados.">
+              <Card title="Fretes" description="Informe o valor de cada frete da assessoria.">
                 <FreightsEditor items={consulting.freights ?? []} onChange={freights => setConsulting({ freights })} disabled={locked} />
               </Card>
               <Card title="Condições comerciais">
@@ -495,6 +512,7 @@ function ProposalEditorPage() {
 
       {/* Barra de ações */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur md:left-auto md:right-6 md:bottom-6 md:rounded-2xl md:border md:px-3 md:pb-3 md:shadow-lg">
+        {auto && draft.message && <p role="status" className="mb-1 text-center text-xs text-muted-foreground">{draft.message}</p>}
         <div className="flex items-center gap-2">
           <Button variant="outline" className="max-md:h-11 max-md:flex-1" disabled={pdfBusy} onClick={() => validate() ? toast.error(validate()) : void previewPdf(form)}>
             {pdfBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}Ver PDF
@@ -504,7 +522,7 @@ function ProposalEditorPage() {
           </Button>
           {!locked && (
             <Button className="max-md:h-11 max-md:flex-1" disabled={saving || (!dirty && !isNew)} onClick={() => void save()}>
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{isNew ? "Criar proposta" : dirty ? "Salvar" : "Salvo"}
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{isNew ? "Salvar rascunho" : dirty ? "Salvar" : "Salvo"}
             </Button>
           )}
         </div>

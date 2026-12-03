@@ -95,7 +95,7 @@ export type ProposalFields = {
   client_phone: string | null;
   client_email: string | null;
   client_contact: string | null;
-  content: WasteContent | ConsultingContent;
+  content: (WasteContent | ConsultingContent) & { draft_without_client?: boolean; draft_write_id?: string };
 };
 
 export type Proposal = ProposalFields & {
@@ -431,22 +431,29 @@ const fallBackToLocal = (error: unknown) => {
 };
 const duplicateError = () => Object.assign(new Error("duplicate"), { code: "23505" });
 
+function readProposal(row: Proposal): Proposal {
+  if (row.status !== "rascunho" || !row.content.draft_without_client) return row;
+  const { draft_without_client, ...content } = row.content;
+  return { ...row, client_name: "", content };
+}
+
 export const proposalsDb = {
   async list(): Promise<Proposal[]> {
     if (!localMode) {
       const { data, error } = await table("proposals").select(PROPOSAL_COLUMNS).order("year", { ascending: false }).order("number", { ascending: false });
-      if (!error) return (data ?? []) as Proposal[];
+      if (!error) return ((data ?? []) as Proposal[]).map(readProposal);
       if (!fallBackToLocal(error)) throw error;
     }
-    return sortRows(readLocal());
+    return sortRows(readLocal()).map(readProposal);
   },
   async get(id: string): Promise<Proposal | null> {
     if (!localMode) {
       const { data, error } = await table("proposals").select(PROPOSAL_COLUMNS).eq("id", id).maybeSingle();
-      if (!error) return (data ?? null) as Proposal | null;
+      if (!error) return data ? readProposal(data as Proposal) : null;
       if (!fallBackToLocal(error)) throw error;
     }
-    return readLocal().find((p) => p.id === id) ?? null;
+    const row = readLocal().find((p) => p.id === id);
+    return row ? readProposal(row) : null;
   },
   async insert(row: Partial<Proposal> & ProposalFields): Promise<string> {
     if (!localMode) {
@@ -457,9 +464,32 @@ export const proposalsDb = {
     const rows = readLocal();
     if (rows.some((p) => p.year === row.year && p.number === row.number)) throw duplicateError();
     const now = new Date().toISOString();
-    const created: Proposal = { status: "rascunho", sent_on: null, decided_on: null, decision_note: null, history: [], ...row, id: uid(), created_at: now, updated_at: now };
+    const created: Proposal = { status: "rascunho", sent_on: null, decided_on: null, decision_note: null, history: [], ...row, id: row.id ?? uid(), created_at: now, updated_at: now };
     writeLocal([...rows, created]);
     return created.id;
+  },
+  async writeDraft(id: string, fields: ProposalFields, version: string | null, by: string | null, writeId: string): Promise<Proposal> {
+    const payload = {
+      ...fields,
+      client_name: fields.client_name.trim() || "Cliente a definir",
+      content: { ...fields.content, draft_write_id: writeId, draft_without_client: !fields.client_name.trim() },
+    };
+    const history: HistoryEntry[] = [{ at: new Date().toISOString(), status: "criada", by }];
+    const conflict = "Este rascunho mudou em outra tela. Confira a versão salva antes de continuar.";
+    if (!localMode) {
+      const request = version
+        ? table("proposals").update(payload).eq("id", id).eq("status", "rascunho").eq("updated_at", version)
+        : table("proposals").insert({ ...payload, id, status: "rascunho", history });
+      const { data, error } = await request.select(PROPOSAL_COLUMNS).maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error(conflict);
+      return readProposal(data as Proposal);
+    }
+    const current = await this.get(id);
+    if (current && (current.status !== "rascunho" || current.updated_at !== version) || !current && version) throw new Error(conflict);
+    if (current) await this.update(id, payload);
+    else await this.insert({ ...payload, id, history });
+    return (await this.get(id))!;
   },
   async update(id: string, patch: Partial<Proposal>): Promise<void> {
     if (!localMode) {
@@ -497,6 +527,7 @@ export function nextNumber(proposals: Pick<Proposal, "year" | "number">[], year:
 }
 
 export async function changeStatus(p: Proposal, status: ProposalStatus, opts: { date: string; note?: string | null; by?: string | null }) {
+  if (status !== "rascunho" && (!p.client_name.trim() || !p.subject.trim())) throw new Error("Preencha o cliente e o assunto antes de enviar a proposta.");
   const entry: HistoryEntry = { at: new Date().toISOString(), status, note: opts.note || null, by: opts.by || null };
   const patch: Record<string, unknown> = { status, history: [...(p.history ?? []), entry] };
   if (status === "enviada") Object.assign(patch, { sent_on: opts.date, decided_on: null, decision_note: null });

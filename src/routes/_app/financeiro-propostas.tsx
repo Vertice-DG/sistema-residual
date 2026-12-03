@@ -111,7 +111,7 @@ function BillingRow({ p }: { p: Bill }) {
   const value = !waste
     ? money(monthly == null || extraShipping === null ? null : monthly + extraShipping + exchangeTotal)
     : waste.charge_mode === "standby"
-      ? (waste.standby_rate == null ? "Diária a combinar" : money(waste.standby_rate) + " / dia") + (extraFreights.length ? " + fretes " + money(extraShipping) : "")
+      ? (waste.standby_rate == null ? "Diária a combinar" : money(waste.standby_rate) + " / dia")
       : totals.length === 1 && totals[0] !== null ? money(totals[0] + exchangeTotal)
       : totals.length > 1 ? "Por material" : "Conferir valor";
   const due =
@@ -143,7 +143,7 @@ function BillingRow({ p }: { p: Bill }) {
         </span>
         <span className="text-right">
           <span className="block text-xs text-muted-foreground">
-            {exchanges.length ? "Com trocas" : waste ? "Mínimo + fretes" : extraFreights.length ? "Mensalidade + fretes" : "Mensalidade"}
+            {exchanges.length ? "Com trocas" : waste?.charge_mode === "standby" ? "Diária" : waste ? "Mínimo + fretes" : extraFreights.length ? "Mensalidade + fretes" : "Mensalidade"}
           </span>
           <strong className="text-sm tabular-nums text-primary">{value}</strong>
         </span>
@@ -173,10 +173,10 @@ function BillingRow({ p }: { p: Bill }) {
                 {withdrawalLines(g).map((l) => (
                   <p key={l.item.id} className="rounded bg-muted px-3 py-2 text-sm">
                     <strong>{l.item.description || "Item"}</strong> · {l.units ?? "?"} {l.item.unit}{" "}
-                    = {money(l.base)} + frete {money(l.shipping)} ·{" "}
+                    = {money(l.base)} ·{" "}
                     {exchanges.length > 0 && <> + trocas {money(exchangeTotal)} · </>}
                     <strong>
-                      {l.total === null ? "Conferir valores" : money(l.total + exchangeTotal)}
+                      {l.total === null ? "Conferir valores" : "Total do serviço " + money(l.total + exchangeTotal)}
                     </strong>
                   </p>
                 ))}
@@ -187,7 +187,6 @@ function BillingRow({ p }: { p: Bill }) {
           )}
           {extraFreights.length > 0 && <section className="space-y-1 text-sm"><h4 className="font-semibold">Fretes</h4>
             {extraFreights.map(f => <p key={f.id}>{f.description || "Frete"} · {money(f.price)} / {f.unit}{f.minimum && " · mínimo: " + f.minimum}</p>)}
-            <p className="font-semibold">Total dos fretes · {money(extraShipping)}</p>
           </section>}
         </div>
         <div className="min-w-0 space-y-3 lg:border-l lg:pl-5">

@@ -75,8 +75,8 @@ function ProposalsPage() {
 
   if (isMissingTable(query.error)) return <MissingTable />;
 
-  const newProposal = (modelo: Template) => void navigate({ to: "/propostas/$proposalId", params: { proposalId: "nova" }, search: { modelo } });
-  const duplicate = (p: Proposal) => void navigate({ to: "/propostas/$proposalId", params: { proposalId: "nova" }, search: { de: p.id } });
+  const newProposal = (modelo: Template) => void navigate({ to: "/propostas/$proposalId", params: { proposalId: "nova" }, search: { modelo, draft: crypto.randomUUID() } });
+  const duplicate = (p: Proposal) => void navigate({ to: "/propostas/$proposalId", params: { proposalId: "nova" }, search: { de: p.id, draft: crypto.randomUUID() } });
   const remove = async (p: Proposal) => {
     if (!confirm(`Excluir a proposta ${proposalCode(p)} · ${p.client_name}? Essa ação não pode ser desfeita.`)) return;
     try {
@@ -209,7 +209,7 @@ function ProposalRow({ p, pdfBusy, onPreview, onShare, onStatus, onDuplicate, on
         <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[11px] font-bold tabular-nums ${meta.className}`}>{String(p.number).padStart(3, "0")}</span>
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate font-medium group-hover:text-primary">{p.client_name}</span>
+            <span className="truncate font-medium group-hover:text-primary">{p.client_name || "Cliente a definir"}</span>
             <span className="shrink-0 text-xs tabular-nums text-muted-foreground max-md:hidden">{proposalCode(p)}</span>
           </span>
           <span className="block truncate text-sm text-muted-foreground">{p.subject}{value ? ` · ${value}` : ""}</span>

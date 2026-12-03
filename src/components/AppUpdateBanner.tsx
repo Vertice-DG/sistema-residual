@@ -8,6 +8,7 @@ import jacobySymbol from "@/assets/residual-logo.webp";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { RefreshCw, CheckCircle2, Sparkles, Check, PlayCircle } from "lucide-react";
 import { ReleaseTutorialVideo } from "@/components/ReleaseTutorialVideo";
+import { flushDraftBeforeUpdate } from "@/lib/proposal-autosave";
 import { parseAppVersion, updateProbeUrl, updateReloadUrl, updateStatus, type AppVersion, type ReleaseNotes } from "@/lib/app-update";
 
 declare const __JACOBY_BUILD_ID__: string;
@@ -122,6 +123,11 @@ function InternalAppUpdateBanner() {
         const response = await fetch(updateProbeUrl(window.location.href,import.meta.env.BASE_URL || "/",Date.now()),{cache:"no-store",signal:controller.signal});
         if (!response.ok) throw new Error();
       } finally { window.clearTimeout(timeout); }
+      try { await flushDraftBeforeUpdate(); }
+      catch {
+        const message = "O rascunho ainda não foi salvo. Confira a proposta e tente atualizar novamente.";
+        setError(message); toast.error(message); setReloading(false); return;
+      }
       if (localPreview) writeStorage("session","jacoby-update-preview",releaseNotes.version);
       window.location.replace(target);
     } catch {
