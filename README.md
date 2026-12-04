@@ -10,7 +10,7 @@ Sistema de gestão da Jacoby Soluções, criado como uma cópia independente e v
 
 ## Publicação
 
-O endereço Cloudflare é https://residual.verticedg.workers.dev/. Use `npm run deploy:cloudflare` para gerar e publicar o aplicativo estático. A configuração da conta, o build automático e os ajustes do Supabase estão em [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md).
+O domínio próprio configurado para o Residual é https://residual.app.br/. O endereço Cloudflare https://residual.verticedg.workers.dev/ continua disponível durante a transição. Use `npm run deploy:cloudflare` para gerar e publicar o aplicativo estático. A configuração da conta, o build automático e os ajustes do Supabase estão em [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md).
 
 O projeto gera uma versão estática compatível com GitHub Pages por meio de `npm run build:pages`.
 

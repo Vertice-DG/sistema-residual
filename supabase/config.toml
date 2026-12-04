@@ -1,6 +1,6 @@
 project_id = "fjqexkzxvcflhvwsdzhc"
 
 [auth]
-site_url = "https://residual.verticedg.workers.dev/"
-additional_redirect_urls = ["https://residual.verticedg.workers.dev/auth", "https://vertice-dg.github.io/sistema-residual/", "https://vertice-dg.github.io/sistema-residual/auth"]
+site_url = "https://residual.app.br/"
+additional_redirect_urls = ["https://residual.app.br/", "https://residual.app.br/auth", "https://residual.verticedg.workers.dev/", "https://residual.verticedg.workers.dev/auth", "https://vertice-dg.github.io/sistema-residual/", "https://vertice-dg.github.io/sistema-residual/auth"]
 enable_signup = false

@@ -1,6 +1,16 @@
 # Hospedagem do Residual na Cloudflare
 
-Endereço gratuito: https://residual.verticedg.workers.dev/
+Domínio próprio: https://residual.app.br/
+
+Endereço gratuito mantido durante a transição: https://residual.verticedg.workers.dev/
+
+## Ativação do domínio próprio
+
+Cadastre `residual.app.br` na conta Cloudflare `contato@verticedg.com.br`, usando o plano gratuito. No Registro.br, substitua os servidores DNS pelos dois nameservers atribuídos a essa zona pela Cloudflare. Confira os registros existentes antes da troca. Os nameservers são específicos da zona; não use valores de exemplo.
+
+O domínio `residual.app.br` está vinculado ao Worker `residual` como Custom Domain no painel/API da Cloudflare. A zona é `fc28b479809a12aa9e0fabc332927524`, com os nameservers `chip.ns.cloudflare.com` e `lila.ns.cloudflare.com`. A Cloudflare provisiona o DNS e o certificado HTTPS; a ativação depende da delegação no Registro.br. `wrangler.jsonc` mantém `workers_dev` habilitado para atender os APKs anteriores. Valide o HTTPS e a abertura de `/`, `/auth` e `/assinar/` antes de distribuir o novo APK.
+
+O Custom Domain é gerenciado na Cloudflare, sem uma lista `routes` no Wrangler. A implantação atualiza os arquivos do Worker e preserva a associação existente. Isso mantém o token do CI restrito à edição do Worker `residual`. O token administrativo usado para cadastrar a zona fica fora do CI e pode ser restringido ou revogado depois de concluir a configuração do domínio.
 
 O Worker `residual` serve apenas o aplicativo estático. A conta definitiva é `contato@verticedg.com.br`, com subdomínio aprovado `verticedg`. O `account_id` em `wrangler.jsonc` fixa o destino para impedir publicação acidental na conta provisória.
 
@@ -33,8 +43,9 @@ O build sai em `dist-cloudflare`. `wrangler.jsonc` publica somente essa pasta e 
 
 No painel do projeto Supabase, em **Authentication → URL Configuration**:
 
-- Site URL: `https://residual.verticedg.workers.dev/`
-- Redirect URLs: adicione `https://residual.verticedg.workers.dev/` e `https://residual.verticedg.workers.dev/auth`.
+- Site URL: `https://residual.app.br/`
+- Redirect URLs: adicione `https://residual.app.br/` e `https://residual.app.br/auth`.
+- Durante a transição, mantenha `https://residual.verticedg.workers.dev/` e `https://residual.verticedg.workers.dev/auth` para os APKs anteriores.
 - Durante a transição, mantenha as URLs necessárias do GitHub Pages em `https://vertice-dg.github.io/sistema-residual/` e sua rota `/auth`.
 
 O arquivo `supabase/config.toml` foi alinhado, mas editá-lo NÃO altera automaticamente as configurações do projeto hospedado. Essa etapa remota precisa ser aplicada no painel ou pela API de gerenciamento com uma credencial apropriada. A chave secreta de dados não é um token de gerenciamento da conta.
@@ -58,7 +69,7 @@ A integração nativa Workers Builds é uma alternativa ao GitHub Actions. Mante
 
 ## Android
 
-O aplicativo é mantido separadamente em `gbmendonca21/residual-mobile`. A versão 1.0.0 aponta para o endereço antigo da RAGCodeBR. A versão 1.0.2 passa a abrir a conta Cloudflare definitiva, incluindo a origem permitida para downloads gerados. Preserve `br.com.residual.app` e a chave de assinatura original para atualizar as instalações.
+O aplicativo é mantido separadamente em `gbmendonca21/residual-mobile`. A versão 1.0.0 aponta para o endereço antigo da RAGCodeBR. A versão 1.0.2 usa a conta Cloudflare definitiva. A versão 1.0.3 passa a abrir `residual.app.br`, incluindo a origem permitida para downloads gerados. Preserve `br.com.residual.app` e a chave de assinatura original para atualizar as instalações.
 
 Compartilhe somente o APK. A chave de assinatura, a senha e os backups privados não devem ser incluídos neste repositório.
 

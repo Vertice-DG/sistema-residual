@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
 
-const base = "https://residual.verticedg.workers.dev";
+const base = "https://residual.app.br";
 const expected = JSON.parse(await readFile("dist-cloudflare/app-version.json", "utf8"));
 for (let attempt = 0; attempt < 12; attempt++) {
   try {
