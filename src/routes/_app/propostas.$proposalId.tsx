@@ -1,3 +1,4 @@
+import { DestinationPackageEditor } from "@/components/proposals/DestinationPackageEditor";
 /**
  * Criar ou editar uma proposta (RESD nnn/aa).
  * /propostas/nova?modelo=…  → nova proposta a partir de um dos três modelos
@@ -17,6 +18,8 @@ import {
   TEMPLATES,
   HISTORY_LABEL,
   defaultContent,
+  destinationPackageContent,
+  destinationPackageLabel,
   defaultSubject,
   paymentTerms,
   idleFeeClause,
@@ -54,7 +57,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-type Search = { modelo?: Template; de?: string; draft?: string };
+type Search = { pacote?: "destinacao"; modelo?: Template; de?: string; draft?: string };
 const TEMPLATE_IDS = Object.keys(TEMPLATES) as Template[];
 const FREE_EQUIPMENT = "__livre__";
 
@@ -65,27 +68,28 @@ export const Route = createFileRoute("/_app/propostas/$proposalId")({
   },
   component: ProposalEditorRoute,
   validateSearch: (s: Record<string, unknown>): Search => ({
+    ...(s.modelo === "residuos_cacamba" && s.pacote === "destinacao" ? { pacote: "destinacao" as const } : {}),
     ...(TEMPLATE_IDS.includes(s.modelo as Template) ? { modelo: s.modelo as Template } : {}),
     ...(typeof s.draft === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s.draft) ? { draft: s.draft } : {}),
     ...(typeof s.de === "string" && s.de ? { de: s.de } : {}),
   }),
 });
 
-const blank = (template: Template, year: number, number: number): ProposalFields => ({
+const blank = (template: Template, year: number, number: number, pacote?: "destinacao"): ProposalFields => ({
   year,
   number,
   template,
   issued_on: todayIso(),
   issue_city: template === "residuos_cacamba" ? "" : "Cubatão",
   validity_days: 30,
-  subject: template === "residuos_cacamba" ? "" : defaultSubject(template),
+  subject: pacote ? "Destinação de resíduos Classe II com frete incluso" : template === "residuos_cacamba" ? "" : defaultSubject(template),
   client_name: "",
   client_cnpj: "",
   client_city: "",
   client_phone: "",
   client_email: "",
   client_contact: "",
-  content: defaultContent(template),
+  content: pacote ? destinationPackageContent() : defaultContent(template),
 });
 
 function ProposalEditorRoute() {
@@ -130,8 +134,8 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
     if (source) {
       const { id: _id, status: _s, sent_on: _so, decided_on: _d, decision_note: _n, history: _h, created_at: _c, updated_at: _u, ...fields } = source;
       setForm(saved ? fields : { ...fields, year, number: num, issued_on: todayIso(), content: structuredClone(source.content) });
-    } else if (isNew && !search.de) setForm(blank(search.modelo ?? "residuos_peso", year, num));
-  }, [form, auto, saved, sourceQuery.data, sourceQuery.isLoading, list.isLoading, list.data, existing.isLoading, existing.isError, isNew, search.de, search.modelo]);
+    } else if (isNew && !search.de) setForm(blank(search.modelo ?? "residuos_peso", year, num, search.pacote));
+  }, [form, auto, saved, sourceQuery.data, sourceQuery.isLoading, list.isLoading, list.data, existing.isLoading, existing.isError, isNew, search.de, search.modelo, search.pacote]);
 
   // Aviso ao sair com alterações não salvas.
   useEffect(() => {
@@ -255,7 +259,7 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
       <header className="mb-5 flex flex-wrap items-start gap-3 max-md:mb-3">
         <Button asChild size="icon" variant="ghost" className="-ml-2 shrink-0"><Link to="/propostas" aria-label="Voltar para Propostas"><ArrowLeft className="h-5 w-5" /></Link></Button>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{TEMPLATES[form.template].label}</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{waste?.destination_package ? destinationPackageLabel : TEMPLATES[form.template].label}</p>
           <h1 className="text-2xl font-bold tabular-nums max-md:text-xl">
             {isNew && !saved ? "Nova proposta" : proposalCode(form)}
             {form.client_name && <span className="font-normal text-muted-foreground"> · {form.client_name}</span>}
@@ -319,7 +323,7 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
 
           {waste && (
             <>
-              <Card title="Composição da cobrança">
+              {!waste.destination_package && <Card title="Composição da cobrança">
                 <Field label="O que será cobrado">
                   <select aria-label="O que será cobrado" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={waste.charge_mode ?? "standard"} disabled={locked} onChange={e => {
                     const mode = e.target.value as WasteContent["charge_mode"];
@@ -334,7 +338,7 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
                 {(standbyOnly || waste.charge_mode === "combined") && <Field label={standbyTitle} hint="Valor por dia em que a carreta permanecer parada, sem movimentação.">
                   <MoneyInput ariaLabel="Valor da diária de carreta parada" value={waste.standby_rate ?? null} onChange={standby_rate => setWaste({standby_rate})} placeholder="A combinar" />
                 </Field>}
-              </Card>
+              </Card>}
               <Card title="Abertura da proposta">
                 <div className="space-y-3">
                   {!standbyOnly && <Field label="Tipo de resíduo" hint={`No PDF: “…serviços de ${wasteServiceDescription(waste, form.template)}”`}>
@@ -373,7 +377,10 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
               {standbyOnly && <Card title="Fretes" description="Informe o valor de cada frete ou deixe em branco para indicar “A combinar”.">
                 <FreightsEditor items={waste.freights ?? []} onChange={freights => setWaste({ freights })} disabled={locked} />
               </Card>}
-              {!standbyOnly && <Card title="Preços" description="Cada grupo vira uma tabela no PDF. Deixe o valor em branco para sair “A combinar”.">
+              {waste.destination_package && <Card title={destinationPackageLabel}>
+                <DestinationPackageEditor groups={waste.groups} onChange={groups => setWaste({groups})} />
+              </Card>}
+              {!standbyOnly && !waste.destination_package && <Card title="Preços" description="Cada grupo vira uma tabela no PDF. Deixe o valor em branco para sair “A combinar”.">
                 <PriceGroupsEditor groups={waste.groups} onChange={(groups) => setWaste({ groups })} disabled={locked} />
                 {form.template === "residuos_cacamba" && (
                   <div className="mt-4 grid gap-3 border-t pt-4">
@@ -385,7 +392,7 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
                 )}
               </Card>}
 
-              {!standbyOnly && <Card title={form.template === "residuos_cacamba" ? "Locação" : "Locação e pagamento"}>
+              {!standbyOnly && !waste.destination_package && <Card title={form.template === "residuos_cacamba" ? "Locação" : "Locação e pagamento"}>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {form.template !== "residuos_cacamba" && rentalPeriodField}
                   {form.template !== "residuos_cacamba" && <>

@@ -11,6 +11,7 @@ import { isMissingTable } from "@/lib/company";
 import {
   STATUS_META,
   TEMPLATES,
+  destinationPackageLabel,
   displayStatus,
   isLocalMode,
   proposalCode,
@@ -75,7 +76,7 @@ function ProposalsPage() {
 
   if (isMissingTable(query.error)) return <MissingTable />;
 
-  const newProposal = (modelo: Template) => void navigate({ to: "/propostas/$proposalId", params: { proposalId: "nova" }, search: { modelo, draft: crypto.randomUUID() } });
+  const newProposal = (modelo: Template, pacote?: "destinacao") => void navigate({ to: "/propostas/$proposalId", params: { proposalId: "nova" }, search: { modelo, pacote, draft: crypto.randomUUID() } });
   const duplicate = (p: Proposal) => void navigate({ to: "/propostas/$proposalId", params: { proposalId: "nova" }, search: { de: p.id, draft: crypto.randomUUID() } });
   const remove = async (p: Proposal) => {
     if (!confirm(`Excluir a proposta ${proposalCode(p)} · ${p.client_name}? Essa ação não pode ser desfeita.`)) return;
@@ -105,6 +106,10 @@ function ProposalsPage() {
             <span className="text-xs text-muted-foreground">{TEMPLATES[t].description}</span>
           </DropdownMenuItem>
         ))}
+        <DropdownMenuItem onClick={() => newProposal("residuos_cacamba", "destinacao")} className="flex-col items-start gap-0.5 py-2">
+          <span className="font-medium">{destinationPackageLabel}</span>
+          <span className="text-xs text-muted-foreground">Tabela TRANENGE por resíduo e cidade.</span>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

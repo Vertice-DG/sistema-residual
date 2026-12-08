@@ -403,14 +403,23 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
 
     heading("Condições comerciais");
     font("normal", 8.6, MUTED);
-    if (!only) paragraph("Custo de locação, destinação e frete por coleta.", { size: 9, c: MUTED, gap: 3 });
+    if (c.destination_package) {
+      const unit = c.groups[0].items[0].unit;
+      tableBlock([
+        {label:"Tipo de resíduo", w:CONTENT_W * 0.46},
+        ...c.groups.map(g => ({label:g.title, w:CONTENT_W * 0.54 / c.groups.length, align:"right" as const})),
+      ], c.groups[0].items.map((row, i) => [
+        row.description, ...c.groups.map(g => g.items[i].price == null ? "A combinar" : money(g.items[i].price)),
+      ]), {title:"Destinação e frete inclusos · " + (unit === "a combinar" ? "unidade a combinar" : "por " + unit)});
+    }
+    if (!only && !c.destination_package) paragraph("Custo de locação, destinação e frete por coleta.", { size: 9, c: MUTED, gap: 3 });
     const cols = [
       { label: "Item", w: CONTENT_W * 0.42 },
       { label: "Valor", w: CONTENT_W * 0.2, align: "right" as const },
       { label: "Unidade", w: CONTENT_W * 0.14 },
       { label: "Faturamento mínimo", w: CONTENT_W * 0.24 },
     ];
-    for (const g of only ? [] : c.groups) {
+    for (const g of only || c.destination_package ? [] : c.groups) {
       const items = freightLast(g.items).filter(
         (i) => i.description.trim() || i.minimum.trim() || i.price != null,
       );

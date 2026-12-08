@@ -78,6 +78,7 @@ export function contractDraft(p: Proposal, address: string) {
     PREÇOS: [prices, ((waste?.charge_mode === "standby" ? waste.freights : consulting?.freights)?.length) ? "Fretes\n" + freightText(waste?.charge_mode === "standby" ? waste.freights : consulting?.freights) : ""].filter(Boolean).join("\n\n"),
     PAGAMENTO: terms,
   };
+  if (waste?.destination_package) vars.PREÇOS = "Pacote de destinação e frete inclusos por cidade\n\n" + prices;
   let body = template;
   if (waste && standbyClause(waste)) vars.PREÇOS = [vars.PREÇOS, standbyClause(waste)].filter(Boolean).join("\n\n");
   if (waste?.charge_mode === "standby") {

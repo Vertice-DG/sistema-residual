@@ -113,7 +113,7 @@ function BillingRow({ p }: { p: Bill }) {
     : waste.charge_mode === "standby"
       ? (waste.standby_rate == null ? "Diária a combinar" : money(waste.standby_rate) + " / dia")
       : totals.length === 1 && totals[0] !== null ? money(totals[0] + exchangeTotal)
-      : totals.length > 1 ? "Por material" : "Conferir valor";
+      : waste.destination_package ? "Por resíduo e cidade" : totals.length > 1 ? "Por material" : "Conferir valor";
   const due =
     days == null
       ? "Conferir prazo"

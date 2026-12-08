@@ -43,6 +43,7 @@ export type PriceGroup = { id: string; title: string; items: PriceItem[] };
 
 export const standbyTitle = "Diária de carreta parada sem movimentação";
 export type WasteContent = {
+  destination_package?: boolean;
   /** Fretes próprios da diária de carreta (os demais modelos usam os grupos). */
   freights?: PriceItem[];
   charge_mode?: "standard" | "standby" | "combined";
@@ -210,6 +211,27 @@ export function idleFeeClause(fee: number | null) {
 
 export function paymentTerms(content: WasteContent) {
   return content.payment_terms ?? `Faturamento ${content.billing === "mensal" ? "mensal" : "por serviço"}, com emissão de nota fiscal e boleto bancário com vencimento em ${content.due_days} dias após a execução do serviço.`;
+}
+
+export const destinationPackageLabel = "Classe II — destinação e frete inclusos";
+
+export function destinationPackageContent(): WasteContent {
+  const rates: [string, number, number][] = [
+    ["Recicláveis", 1450, 1200], ["Orgânico", 2050, 1800],
+    ["Sucata metálica", 1300, 1050], ["Isopor", 2050, 1800],
+    ["EPIs não contaminados", 2250, 2000], ["Galhos e poda", 3350, 3100],
+    ["Madeira", 3000, 3000], ["Entulho", 2800, 2800],
+  ];
+  return {
+    ...(defaultContent("residuos_cacamba") as WasteContent),
+    destination_package: true, idle_fee: null, waste_summary: "resíduos classe II",
+    groups: ["Itanhaém", "Mongaguá"].map((title, index) => ({
+      id: uid(), title,
+      items: rates.map(([description, first, second]) => ({
+        ...item(description, index === 0 ? first : second, "a combinar"), freight: false,
+      })),
+    })),
+  };
 }
 
 export function defaultContent(template: Template): WasteContent | ConsultingContent {
