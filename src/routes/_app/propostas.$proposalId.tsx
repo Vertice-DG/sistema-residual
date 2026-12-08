@@ -188,6 +188,13 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
     </Field>
   );
 
+  const separateWastesField = waste && (
+    <label className="flex items-center gap-3 rounded-lg border p-3">
+      <Switch checked={waste.separate_wastes} onCheckedChange={(v) => setWaste({ separate_wastes: v })} disabled={locked} />
+      <span className="text-sm">Exigir uma caçamba para cada tipo de resíduo (não misturar)</span>
+    </label>
+  );
+
   const onClientName = (name: string) => {
     const match = clientSuggestions.get(name.trim().toLocaleLowerCase("pt-BR"));
     const emptyDetails = !form.client_cnpj && !form.client_city && !form.client_phone && !form.client_email && !form.client_contact;
@@ -377,17 +384,17 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
               {standbyOnly && <Card title="Fretes" description="Informe o valor de cada frete ou deixe em branco para indicar “A combinar”.">
                 <FreightsEditor items={waste.freights ?? []} onChange={freights => setWaste({ freights })} disabled={locked} />
               </Card>}
-              {waste.destination_package && <Card title={destinationPackageLabel}>
-                <DestinationPackageEditor groups={waste.groups} onChange={groups => setWaste({groups})} />
-              </Card>}
-              {!standbyOnly && !waste.destination_package && <Card title="Preços" description="Cada grupo vira uma tabela no PDF. Deixe o valor em branco para sair “A combinar”.">
-                <PriceGroupsEditor groups={waste.groups} onChange={(groups) => setWaste({ groups })} disabled={locked} />
+              {!standbyOnly && <Card title={waste.destination_package ? destinationPackageLabel : "Preços"} description={waste.destination_package ? undefined : "Cada grupo vira uma tabela no PDF. Deixe o valor em branco para sair “A combinar”."}>
+                {waste.destination_package
+                  ? <DestinationPackageEditor groups={waste.groups} onChange={(groups) => setWaste({ groups })} />
+                  : <PriceGroupsEditor groups={waste.groups} onChange={(groups) => setWaste({ groups })} disabled={locked} />}
                 {form.template === "residuos_cacamba" && (
                   <div className="mt-4 grid gap-3 border-t pt-4">
                     {rentalPeriodField}
                     <Field label="Cobrança por caçamba no mês sem movimentação" hint={idleFeeClause(waste.idle_fee) || "Em branco, a cobrança é omitida do PDF."}>
                       <MoneyInput value={waste.idle_fee} onChange={(idle_fee) => setWaste({ idle_fee })} placeholder="Não cobrar" />
                     </Field>
+                    {waste.destination_package && separateWastesField}
                   </div>
                 )}
               </Card>}
@@ -415,10 +422,7 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
                     </div>
                   </Field>
                   </>}
-                  <label className="flex items-center gap-3 rounded-lg border p-3 sm:col-span-2">
-                    <Switch checked={waste.separate_wastes} onCheckedChange={(v) => setWaste({ separate_wastes: v })} disabled={locked} />
-                    <span className="text-sm">Exigir uma caçamba para cada tipo de resíduo (não misturar)</span>
-                  </label>
+                  <div className="sm:col-span-2">{separateWastesField}</div>
                 </div>
               </Card>}
               {(standbyOnly || form.template === "residuos_cacamba") && (
