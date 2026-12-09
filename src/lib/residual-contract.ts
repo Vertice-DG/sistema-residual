@@ -8,7 +8,7 @@ import {
   finishLetterheadPages,
   splitBrandAware,
 } from "./letterhead";
-import { freightLast } from "./proposal-billing";
+import { orderedPriceItems } from "./proposal-billing";
 import {
   isWaste,
   money,
@@ -30,9 +30,10 @@ export function contractDraft(p: Proposal, address: string) {
         .map((g) =>
           [
             g.title,
-            ...freightLast(g.items).map((i) =>
+            ...orderedPriceItems(g.items).map((i) =>
               [
                 i.description,
+                i.freightIncluded && "Frete incluso",
                 i.price == null ? "A combinar" : money(i.price) + " / " + i.unit,
                 i.minimum && "Faturamento mínimo: " + i.minimum,
               ]

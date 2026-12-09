@@ -36,9 +36,9 @@ export const RESIDUAL = {
 export type Template = "residuos_classe_i" | "residuos_peso" | "residuos_cacamba" | "assessoria";
 export type ProposalStatus = "rascunho" | "enviada" | "aprovada" | "recusada";
 
-export const UNITS = ["kg", "tonelada", "m³", "caçamba", "viagem", "unidade", "litro", "mês"] as const;
+export const UNITS = ["kg", "tonelada", "m³", "caçamba", "viagem", "unidade", "litro", "mês", "tambor"] as const;
 
-export type PriceItem = { freight?: boolean; id: string; description: string; price: number | null; unit: string; minimum: string };
+export type PriceItem = { freightIncluded?: boolean; freight?: boolean; id: string; description: string; price: number | null; unit: string; minimum: string };
 export type PriceGroup = { id: string; title: string; items: PriceItem[] };
 
 export const standbyTitle = "Diária de carreta parada sem movimentação";

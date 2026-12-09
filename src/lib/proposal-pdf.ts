@@ -1,5 +1,5 @@
 import { wasteScopeIntro, wasteScopeSections } from "./waste-proposal-scope";
-import { freightLast } from "@/lib/proposal-billing";
+import { orderedPriceItems } from "@/lib/proposal-billing";
 /**
  * PDF das propostas comerciais (A4). Desenhado direto com jsPDF para sair um
  * arquivo leve, com texto selecionável, pronto para enviar pelo WhatsApp.
@@ -375,7 +375,7 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
   /* Modelos ---------------------------------------------------------------- */
 
   function freightRows(items: PriceItem[]) {
-    return items.map(i => [i.description, i.price == null ? "A combinar" : money(i.price), i.price == null ? "" : `por ${i.unit}`, i.minimum]);
+    return items.map(i => [i.freightIncluded ? i.description + " (frete incluso)" : i.description, i.price == null ? "A combinar" : money(i.price), i.price == null ? "" : `por ${i.unit}`, i.minimum]);
   }
   function renderFreights(items: PriceItem[] = []) {
     if(!items.length) return;
@@ -420,7 +420,7 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
       { label: "Faturamento mínimo", w: CONTENT_W * 0.24 },
     ];
     for (const g of only || c.destination_package ? [] : c.groups) {
-      const items = freightLast(g.items).filter(
+      const items = orderedPriceItems(g.items).filter(
         (i) => i.description.trim() || i.minimum.trim() || i.price != null,
       );
       if (!items.length) continue;

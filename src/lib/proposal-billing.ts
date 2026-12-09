@@ -5,19 +5,23 @@ export function minimumUnits(item: PriceItem) {
   const weight = unit === "kg" || unit === "tonelada";
   if (!minimum) return weight && unit === "kg" ? 1000 : 1;
   const match = minimum.match(
-    /^(\d+(?:\.\d{3})*(?:,\d+)?)\s*(kg|quilos?|toneladas?|t|caçambas?|viagens|viagem|m³|unidades?|litros?|mês|meses)?$/,
+    /^(\d+(?:\.\d{3})*(?:,\d+)?)\s*(kg|quilos?|toneladas?|t|caçambas?|viagens|viagem|m³|unidades?|litros?|tambor(?:es)?|mês|meses)?$/,
   );
   if (!match) return null;
   const amount = Number(match[1].replace(/\./g, "").replace(",", ".")),
     basis = match[2] || unit;
   if (weight && /^(kg|quilo|t)/.test(basis))
     return (amount * (basis.startsWith("t") ? 1000 : 1)) / (unit === "kg" ? 1 : 1000);
-  return basis === unit || basis === unit + "s" || (unit === "viagem" && basis === "viagens") || (unit === "mês" && basis === "meses") ? amount : null;
+  return (unit === "tambor" && basis === "tambores") || basis === unit || basis === unit + "s" || (unit === "viagem" && basis === "viagens") || (unit === "mês" && basis === "meses") ? amount : null;
 }
 export const isFreight = (i: PriceItem) =>
   i.freight ?? /\b(frete|transporte)\b/i.test(i.description);
-export function freightLast(items: PriceItem[]) {
-  return [...items.filter(item => !isFreight(item)), ...items.filter(isFreight)];
+export function priceRowSection(item: PriceItem) {
+  if (isFreight(item)) return 1;
+  return item.freightIncluded ? 2 : 0;
+}
+export function orderedPriceItems(items: PriceItem[]) {
+  return [...items].sort((a, b) => priceRowSection(a) - priceRowSection(b));
 }
 /** Fretes do mesmo grupo são cumulativos. Qualquer valor indefinido exige conferência. */
 export function freightTotal(items: PriceItem[]): number | null {
@@ -30,8 +34,9 @@ export function freightTotal(items: PriceItem[]): number | null {
   return cents / 100;
 }
 export function billingLines(group: PriceGroup) {
-  const shipping = freightTotal(group.items);
+  const groupShipping = freightTotal(group.items);
   return group.items.filter(item => !isFreight(item)).map(item => {
+    const shipping = item.freightIncluded ? 0 : groupShipping;
     const units = minimumUnits(item);
     const base = units !== null && item.price != null ? units * item.price : null;
     return { item, units, base, shipping, total: base !== null && shipping !== null ? base + shipping : null };

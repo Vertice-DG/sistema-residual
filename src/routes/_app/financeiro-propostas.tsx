@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { table } from "@/lib/company";
 import { commercialRpc } from "@/lib/commercial-clients";
-import { billingLines, executionDays, freightLast, freightTotal } from "@/lib/proposal-billing";
+import { billingLines, executionDays, orderedPriceItems, freightTotal } from "@/lib/proposal-billing";
 import {
   addDays,
   isWaste,
@@ -164,9 +164,10 @@ function BillingRow({ p }: { p: Bill }) {
             (waste.charge_mode === "standby" ? [] : waste.groups || []).map((g) => (
               <section key={g.id} className="space-y-1">
                 <h4 className="font-medium">{g.title || "Condições comerciais"}</h4>
-                {freightLast(g.items).map((i) => (
+                {orderedPriceItems(g.items).map((i) => (
                   <p key={i.id} className="text-sm">
                     {i.description || "Item"} · {money(i.price)} / {i.unit}
+                    {i.freightIncluded && " · frete incluso"}
                     {i.minimum && " · mínimo: " + i.minimum}
                   </p>
                 ))}

@@ -1,4 +1,4 @@
-import { freightLast, isFreight } from "@/lib/proposal-billing";
+import { orderedPriceItems, isFreight, priceRowSection } from "@/lib/proposal-billing";
 /**
  * Campos do editor de propostas: preço em reais, tabela de preços (resíduos)
  * e escopo da assessoria.
@@ -71,8 +71,8 @@ export function MoneyInput({ value, onChange, placeholder = "0,00", className = 
 }
 
 export function PriceGroupsEditor({ groups, onChange, disabled, freightOnly = false }: { groups: PriceGroup[]; onChange: (g: PriceGroup[]) => void; disabled?: boolean; freightOnly?: boolean }) {
-  const orderedGroups = groups.map(g => ({ ...g, items: freightLast(g.items) }));
-  const setGroup = (id: string, patch: Partial<PriceGroup>) => onChange(orderedGroups.map((g) => (g.id === id ? { ...g, ...patch, items: freightLast(patch.items ?? g.items) } : g)));
+  const orderedGroups = groups.map(g => ({ ...g, items: orderedPriceItems(g.items) }));
+  const setGroup = (id: string, patch: Partial<PriceGroup>) => onChange(orderedGroups.map((g) => (g.id === id ? { ...g, ...patch, items: orderedPriceItems(patch.items ?? g.items) } : g)));
   const setItem = (g: PriceGroup, itemId: string, patch: Partial<PriceItem>) => setGroup(g.id, { items: g.items.map((i) => (i.id === itemId ? { ...i, freight: isFreight(i), ...patch } : i)) });
   const move = (g: PriceGroup, index: number, delta: number) => {
     const items = [...g.items];
@@ -105,10 +105,17 @@ export function PriceGroupsEditor({ groups, onChange, disabled, freightOnly = fa
                 </Select>
                 <Input className="col-span-2 sm:col-span-1" value={it.minimum} disabled={disabled} onChange={(e) => setItem(g, it.id, { minimum: e.target.value })} placeholder={isFreight(it) ? "Ex.: 2 viagens (opcional)" : "Ex.: 1 tonelada (opcional)"} aria-label="Faturamento mínimo" />
                 <div className="col-span-2 flex items-center justify-end gap-0.5 sm:col-span-1">
-                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8 xl:hidden" disabled={disabled || index === 0 || isFreight(it) !== isFreight(g.items[index - 1])} onClick={() => move(g, index, -1)} aria-label="Subir"><ArrowUp className="h-4 w-4" /></Button>
-                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8 xl:hidden" disabled={disabled || index === g.items.length - 1 || isFreight(it) !== isFreight(g.items[index + 1])} onClick={() => move(g, index, 1)} aria-label="Descer"><ArrowDown className="h-4 w-4" /></Button>
+                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8 xl:hidden" disabled={disabled || index === 0 || priceRowSection(it) !== priceRowSection(g.items[index - 1])} onClick={() => move(g, index, -1)} aria-label="Subir"><ArrowUp className="h-4 w-4" /></Button>
+                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8 xl:hidden" disabled={disabled || index === g.items.length - 1 || priceRowSection(it) !== priceRowSection(g.items[index + 1])} onClick={() => move(g, index, 1)} aria-label="Descer"><ArrowDown className="h-4 w-4" /></Button>
                   <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground" disabled={disabled} onClick={() => setGroup(g.id, { items: g.items.filter((x) => x.id !== it.id) })} aria-label="Remover item" title="Remover item"><Trash2 className="h-4 w-4" /></Button>
                 </div>
+                {!freightOnly && !isFreight(it) && (
+                  <label className="col-span-full flex w-fit items-center gap-2 text-xs text-muted-foreground">
+                    <input type="checkbox" checked={!!it.freightIncluded} disabled={disabled}
+                      onChange={(e) => setItem(g, it.id, { freightIncluded: e.target.checked })} />
+                    Frete incluso neste item
+                  </label>
+                )}
               </li>
             ))}
           </ul>
