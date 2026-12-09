@@ -20,8 +20,17 @@ export function priceRowSection(item: PriceItem) {
   if (isFreight(item)) return 1;
   return item.freightIncluded ? 2 : 0;
 }
+export function priceSets(items: PriceItem[]) {
+  const sets = new Map<string | undefined, PriceItem[]>();
+  for (const item of items) {
+    const set = sets.get(item.setId);
+    if (set) set.push(item);
+    else sets.set(item.setId, [item]);
+  }
+  return Array.from(sets.values(), set => set.sort((a, b) => priceRowSection(a) - priceRowSection(b)));
+}
 export function orderedPriceItems(items: PriceItem[]) {
-  return [...items].sort((a, b) => priceRowSection(a) - priceRowSection(b));
+  return priceSets(items).flat();
 }
 /** Fretes do mesmo grupo são cumulativos. Qualquer valor indefinido exige conferência. */
 export function freightTotal(items: PriceItem[]): number | null {
@@ -34,8 +43,11 @@ export function freightTotal(items: PriceItem[]): number | null {
   return cents / 100;
 }
 export function billingLines(group: PriceGroup) {
-  const groupShipping = freightTotal(group.items);
-  return group.items.filter(item => !isFreight(item)).map(item => {
+  return priceSets(group.items).flatMap(items => billingSetLines(items));
+}
+function billingSetLines(items: PriceItem[]) {
+  const groupShipping = freightTotal(items);
+  return items.filter(item => !isFreight(item)).map(item => {
     const shipping = item.freightIncluded ? 0 : groupShipping;
     const units = minimumUnits(item);
     const base = units !== null && item.price != null ? units * item.price : null;

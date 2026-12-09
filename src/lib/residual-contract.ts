@@ -8,7 +8,7 @@ import {
   finishLetterheadPages,
   splitBrandAware,
 } from "./letterhead";
-import { orderedPriceItems } from "./proposal-billing";
+import { priceSets } from "./proposal-billing";
 import {
   isWaste,
   money,
@@ -30,7 +30,9 @@ export function contractDraft(p: Proposal, address: string) {
         .map((g) =>
           [
             g.title,
-            ...orderedPriceItems(g.items).map((i) =>
+            ...priceSets(g.items).flatMap((items, index, sets) => [
+              ...(sets.length > 1 ? [`Conjunto ${index + 1}`] : []),
+              ...items.map((i) =>
               [
                 i.description,
                 i.freightIncluded && "Frete incluso",
@@ -38,8 +40,8 @@ export function contractDraft(p: Proposal, address: string) {
                 i.minimum && "Faturamento mínimo: " + i.minimum,
               ]
                 .filter(Boolean)
-                .join(" · "),
-            ),
+                .join(" · ")),
+            ]),
           ].join("\n"),
         )
         .join("\n\n")

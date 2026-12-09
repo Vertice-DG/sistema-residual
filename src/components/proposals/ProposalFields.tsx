@@ -1,4 +1,4 @@
-import { orderedPriceItems, isFreight, priceRowSection } from "@/lib/proposal-billing";
+import { priceSets, orderedPriceItems, isFreight, priceRowSection } from "@/lib/proposal-billing";
 /**
  * Campos do editor de propostas: preço em reais, tabela de preços (resíduos)
  * e escopo da assessoria.
@@ -81,9 +81,15 @@ export function PriceGroupsEditor({ groups, onChange, disabled, freightOnly = fa
     setGroup(g.id, { items });
   };
 
+  const addRow = (g: PriceGroup, setId?: string, freight = false) => setGroup(g.id, {
+    items: [...g.items, { id: uid(), setId, description: freight ? "Frete" : "", freight, price: null, unit: freight ? "viagem" : "kg", minimum: "" }],
+  });
+
   return (
     <div className="space-y-4">
-      {orderedGroups.map((g) => (
+      {orderedGroups.map((g) => {
+        const sets = g.items.length ? priceSets(g.items) : [[]];
+        return (
         <div key={g.id} className="overflow-hidden rounded-xl border">
           {!freightOnly && <div className="flex items-center gap-2 border-b bg-primary/5 px-3 py-2">
             <Input value={g.title} disabled={disabled} onChange={(e) => setGroup(g.id, { title: e.target.value })} className="h-9 border-transparent bg-transparent font-semibold text-primary shadow-none focus-visible:bg-background" aria-label="Nome do grupo" placeholder="Ex.: Resíduo Classe I" />
@@ -91,11 +97,14 @@ export function PriceGroupsEditor({ groups, onChange, disabled, freightOnly = fa
               <Trash2 className="h-4 w-4" />
             </Button>
           </div>}
+          {sets.map((rows, setIndex) => (
+          <section key={rows[0]?.setId ?? "default"}>
+          {sets.length > 1 && <h4 className="border-t bg-muted/50 px-3 py-2 text-sm font-semibold">Conjunto {setIndex + 1}</h4>}
           <div className="hidden grid-cols-[1fr_8.5rem_7.5rem_10rem_2.5rem] gap-2 px-3 pt-2 text-xs font-medium text-muted-foreground xl:grid">
             <span>Item</span><span className="text-right">Valor</span><span>Por</span><span>Faturamento mínimo</span><span />
           </div>
           <ul className="divide-y xl:divide-y-0">
-            {g.items.map((it, index) => (
+            {rows.map((it, index) => (
               <li key={it.id} className="grid grid-cols-2 gap-2 p-3 xl:grid-cols-[1fr_8.5rem_7.5rem_10rem_2.5rem] xl:items-center xl:py-1.5">
                 <Input className="col-span-2 xl:col-span-1" value={it.description} disabled={disabled} onChange={(e) => setItem(g, it.id, { description: e.target.value })} placeholder={isFreight(it) ? "Frete" : "Ex.: Madeira, Destinação"} aria-label={isFreight(it) ? "Frete" : "Item"} />
                 <MoneyInput value={it.price} onChange={(price) => setItem(g, it.id, { price })} placeholder="A combinar" ariaLabel="Valor" />
@@ -105,8 +114,8 @@ export function PriceGroupsEditor({ groups, onChange, disabled, freightOnly = fa
                 </Select>
                 <Input className="col-span-2 sm:col-span-1" value={it.minimum} disabled={disabled} onChange={(e) => setItem(g, it.id, { minimum: e.target.value })} placeholder={isFreight(it) ? "Ex.: 2 viagens (opcional)" : "Ex.: 1 tonelada (opcional)"} aria-label="Faturamento mínimo" />
                 <div className="col-span-2 flex items-center justify-end gap-0.5 sm:col-span-1">
-                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8 xl:hidden" disabled={disabled || index === 0 || priceRowSection(it) !== priceRowSection(g.items[index - 1])} onClick={() => move(g, index, -1)} aria-label="Subir"><ArrowUp className="h-4 w-4" /></Button>
-                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8 xl:hidden" disabled={disabled || index === g.items.length - 1 || priceRowSection(it) !== priceRowSection(g.items[index + 1])} onClick={() => move(g, index, 1)} aria-label="Descer"><ArrowDown className="h-4 w-4" /></Button>
+                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8 xl:hidden" disabled={disabled || index === 0 || priceRowSection(it) !== priceRowSection(rows[index - 1])} onClick={() => move(g, g.items.indexOf(it), -1)} aria-label="Subir"><ArrowUp className="h-4 w-4" /></Button>
+                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8 xl:hidden" disabled={disabled || index === rows.length - 1 || priceRowSection(it) !== priceRowSection(rows[index + 1])} onClick={() => move(g, g.items.indexOf(it), 1)} aria-label="Descer"><ArrowDown className="h-4 w-4" /></Button>
                   <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground" disabled={disabled} onClick={() => setGroup(g.id, { items: g.items.filter((x) => x.id !== it.id) })} aria-label="Remover item" title="Remover item"><Trash2 className="h-4 w-4" /></Button>
                 </div>
                 {!freightOnly && !isFreight(it) && (
@@ -120,15 +129,21 @@ export function PriceGroupsEditor({ groups, onChange, disabled, freightOnly = fa
             ))}
           </ul>
           <div className="flex flex-wrap gap-2 border-t px-3 py-2">
-            {!freightOnly && <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => setGroup(g.id, { items: [...g.items, { id: uid(), description: "", price: null, unit: "kg", minimum: "" }] })}>
+            {!freightOnly && <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => addRow(g, rows[0]?.setId)}>
               <Plus className="h-4 w-4" />Item
             </Button>}
-            <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => setGroup(g.id, { items: [...g.items, { id: uid(), description: "Frete", freight: true, price: null, unit: "viagem", minimum: "" }] })}>
+            <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => addRow(g, rows[0]?.setId, true)}>
               <Plus className="h-4 w-4" />Adicionar frete
             </Button>
           </div>
+          </section>))}
+          {!freightOnly && <div className="border-t p-2">
+            <Button type="button" variant="outline" size="sm" disabled={disabled || !g.items.length} onClick={() => addRow(g, uid())}>
+              <Plus className="h-4 w-4" />Novo conjunto
+            </Button>
+          </div>}
         </div>
-      ))}
+      );})}
       {!freightOnly && <Button type="button" variant="outline" disabled={disabled} onClick={() => onChange([...groups, { id: uid(), title: "", items: [{ id: uid(), description: "", price: null, unit: "kg", minimum: "" }, { id: uid(), description: "Frete", freight: true, price: null, unit: "viagem", minimum: "" }] }])}>
         <Plus className="h-4 w-4" />Grupo de resíduo
       </Button>}

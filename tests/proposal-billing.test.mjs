@@ -68,3 +68,14 @@ test("frete do mix vem antes da borra por tambor e só compõe o preço do mix",
   assert.deepEqual(billingLines({ items }).map(l => l.total), [4150, 3600]);
   assert.equal(billingLines({ items: [borra, { ...frete, price: null }] })[0].total, 3600);
 });
+
+test("frete compartilhado no primeiro conjunto e independente no segundo", () => {
+  const a = { ...waste, price: 2 };
+  const b = { ...a, price: 3 };
+  const c = { ...a, price: 4, setId: "segundo" };
+  const f2 = { ...freight, price: 100, setId: "segundo" };
+  const items = [a, freight, c, f2, b];
+  assert.deepEqual(orderedPriceItems(items), [a, b, freight, c, f2]);
+  assert.deepEqual(billingLines({ items }).map(l => l.total), [2650, 3650, 4100]);
+  assert.equal(billingLines({ items: [a, freight, c] })[1].shipping, 0);
+});
