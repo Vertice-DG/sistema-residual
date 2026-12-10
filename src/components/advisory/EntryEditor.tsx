@@ -26,6 +26,7 @@ import {
   type AdvisoryReport,
   type FieldKey,
 } from "@/lib/advisory";
+import { selectableCatalog } from "@/lib/advisory-dashboard";
 
 export function EntryEditor({
   report,
@@ -217,7 +218,11 @@ export function EntryEditor({
                   onChange={(e) => choose(e.target.value)}
                 >
                   <option value="">Preencher livremente</option>
-                  {report.catalog.map((c) => (
+                  {selectableCatalog(
+                    report.catalog,
+                    new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }),
+                    entry?.catalog_key,
+                  ).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.residue} — CADRI {c.cadri ?? "não informado"}
                     </option>

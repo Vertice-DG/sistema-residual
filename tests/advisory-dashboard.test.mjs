@@ -14,6 +14,7 @@ const {
   matchesEntryFilter,
   parseEntryFilter,
   validEntryFilter,
+  selectableCatalog,
 } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 
 const TODAY = "2026-12-10";
@@ -185,4 +186,22 @@ test("ignora filtros que não existem no relatório", () => {
   assert.deepEqual(validEntryFilter({ cadri: "25.002.860" }, report, entries), {
     cadri: "25.002.860",
   });
+});
+
+test("nova retirada não oferece resíduo com CADRI vencido, mas a edição mantém o já escolhido", () => {
+  const catalog = [
+    catalogItem("antigo", 25002664, "29/04/2026", null),
+    catalogItem("vence-hoje", 25002999, "10/12/2026", null),
+    catalogItem("novo", 2500000011, "11/06/2030", null),
+    catalogItem("sem-cadri", null, null, null),
+    catalogItem("data-ruim", 123, "sem data", null),
+  ];
+  assert.deepEqual(
+    selectableCatalog(catalog, TODAY).map((c) => c.id),
+    ["vence-hoje", "novo", "sem-cadri", "data-ruim"],
+  );
+  assert.deepEqual(
+    selectableCatalog(catalog, TODAY, "antigo").map((c) => c.id),
+    ["antigo", "vence-hoje", "novo", "sem-cadri", "data-ruim"],
+  );
 });

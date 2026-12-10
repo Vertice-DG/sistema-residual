@@ -301,3 +301,18 @@ export function validEntryFilter(
   }
   return next;
 }
+
+// Resíduos que podem ser escolhidos numa retirada: some quem tem CADRI vencido
+// (a retirada não pode usar CADRI vencido). Sem validade legível, continua na lista.
+// `keepId` mantém o resíduo de um lançamento já existente, para editar sem perder o vínculo.
+export function selectableCatalog<T extends Pick<CatalogItem, "id" | "cadri_expiry">>(
+  catalog: T[],
+  today: string,
+  keepId?: string | null,
+): T[] {
+  return catalog.filter((c) => {
+    if (keepId && c.id === keepId) return true;
+    const expiry = parseCadriDate(c.cadri_expiry);
+    return !expiry || expiry >= today;
+  });
+}
