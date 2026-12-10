@@ -144,6 +144,6 @@ function AppLayout() {
     </AppShell>
   );
   return canSelectSource && !pathname.startsWith("/portal/") ? (
-    <DataSourceProvider key={user.id} accountId={user.id} demoLink={String(search.demonstracao) === "1"}>{workspace}</DataSourceProvider>
+    <DataSourceProvider key={user.id}>{workspace}</DataSourceProvider>
   ) : workspace;
 }
