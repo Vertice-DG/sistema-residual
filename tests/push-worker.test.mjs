@@ -34,7 +34,11 @@ function worker(user = "account-a") {
           transaction() {
             const tx = {
               objectStore: () => ({
-                get: (key) => ({ result: stored[key] }),
+                get: (key) => {
+                  const req = { result: stored[key] };
+                  queueMicrotask(() => req.onsuccess?.());
+                  return req;
+                },
                 put: (value, key) => {
                   stored[key] = value;
                 },
@@ -178,4 +182,16 @@ test("com o sistema aberto, o toque avisa a tela e traz para frente, sem abrir o
   ]);
   assert.equal(focused.length, 1);
   assert.equal(w.opened.length, 0);
+});
+test("push anota a notificação mostrada, para descobrir depois qual foi tocada no iPhone", async () => {
+  const w = worker();
+  await w.fire("push", { data: { json: () => payload } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(JSON.parse(JSON.stringify(w.stored.shown)), [
+    {
+      tag: "notice-1",
+      url: "https://residual.example/financeiro-propostas?status=today",
+      at: 1_000_000,
+    },
+  ]);
 });

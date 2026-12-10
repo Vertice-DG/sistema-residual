@@ -43,8 +43,9 @@ const activeUser = () => deviceState("user");
 
 // Diagnóstico temporário: anota no aparelho cada passo da notificação (últimos 40),
 // para descobrir onde o toque deixa de levar à aba certa. Nunca interrompe o fluxo.
-const SW_VERSION = "2026-12-10.3";
-function trace(step, detail) {
+const SW_VERSION = "2026-12-10.4";
+// Lê e regrava uma lista do aparelho numa única operação. Nunca interrompe o fluxo.
+function changeList(key, change) {
   return new Promise((resolve) => {
     try {
       const open = indexedDB.open("residual-push-session-v1", 1);
@@ -54,17 +55,8 @@ function trace(step, detail) {
         const db = open.result,
           tx = db.transaction("state", "readwrite"),
           store = tx.objectStore("state"),
-          req = store.get("trace");
-        req.onsuccess = () => {
-          const list = Array.isArray(req.result) ? req.result : [];
-          list.push({
-            at: Date.now(),
-            step,
-            detail: String(detail ?? "").slice(0, 200),
-            v: SW_VERSION,
-          });
-          store.put(list.slice(-40), "trace");
-        };
+          req = store.get(key);
+        req.onsuccess = () => store.put(change(Array.isArray(req.result) ? req.result : []), key);
         tx.oncomplete = () => {
           db.close();
           resolve();
@@ -79,6 +71,13 @@ function trace(step, detail) {
     }
   });
 }
+const trace = (step, detail) =>
+  changeList("trace", (list) =>
+    [
+      ...list,
+      { at: Date.now(), step, detail: String(detail ?? "").slice(0, 200), v: SW_VERSION },
+    ].slice(-40),
+  );
 self.addEventListener("push", (event) => {
   event.waitUntil(
     (async () => {
@@ -95,14 +94,18 @@ self.addEventListener("push", (event) => {
       }
       const title = String(data.title || "Residual").slice(0, 150),
         body = String(data.body || "").slice(0, 500),
-        url = appUrl(data.url);
+        url = appUrl(data.url),
+        tag = String(data.tag || "residual");
       // Sempre exibe pelo sistema: o iPhone cancela a inscrição de quem recebe push sem aviso.
       await self.registration.showNotification(title, {
         body,
         icon: appUrl("icons/icon-192.png"),
-        tag: String(data.tag || "residual"),
+        tag,
         data: { url, user_id: data.user_id },
       });
+      // No iPhone o toque não chega aqui; o sistema descobre qual foi tocada vendo
+      // qual destas saiu da central de notificações.
+      await changeList("shown", (list) => [...list, { tag, url, at: Date.now() }].slice(-30));
       await trace("Notificação chegou", `${title} → ${url}`);
       // Com o sistema aberto na tela, o celular pode não mostrar o banner; a própria tela avisa.
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });

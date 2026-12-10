@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { readOpenRequest, readPushMessage } from "@/lib/push-message";
-import { addTrace, takeOpenRequest } from "@/lib/web-push";
+import { readOpenRequest, readPushMessage, tappedNotification } from "@/lib/push-message";
+import { addTrace, swapShownNotifications, takeOpenRequest } from "@/lib/web-push";
 
 // Liga as notificações do celular à tela do sistema, no iPhone e no Android:
 // - com o sistema aberto, mostra o aviso em destaque (o celular pode não mostrar o banner);
@@ -39,6 +39,37 @@ export function PushForegroundAlert() {
               : `pedido descartado (${Math.round((Date.now() - Number(raw.at)) / 1000)}s)`),
       );
       go(path);
+      // A lista da central é sempre atualizada; só decide a aba se não havia pedido.
+      await openTapped(!path);
+    };
+    // No iPhone o toque não avisa o sistema, mas a notificação tocada sai da central.
+    const openTapped = async (navigate: boolean) => {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (!reg?.getNotifications) return;
+      const current = (await reg.getNotifications()).map((n) => ({
+        tag: n.tag,
+        url: String((n.data as { url?: string } | null)?.url ?? ""),
+        at: (n as Notification & { timestamp?: number }).timestamp ?? Date.now(),
+      }));
+      const before = await swapShownNotifications(current);
+      const tapped = tappedNotification(
+        before,
+        current.map((n) => n.tag),
+      );
+      // Diagnóstico temporário: o que havia e o que há na central de notificações.
+      void addTrace(
+        "Central de notificações conferida",
+        `${before?.length ?? 0} antes, ${current.length} agora` +
+          (tapped ? ` · saiu: ${tapped.url}` : " · nenhuma saiu"),
+      );
+      if (tapped && navigate)
+        go(
+          readOpenRequest(
+            { type: "residual-open", url: tapped.url },
+            Date.now(),
+            window.location.origin,
+          ),
+        );
     };
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type === "residual-open") {

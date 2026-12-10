@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import type { ShownNotification } from "@/lib/push-message";
 
 // Apenas a chave pública é distribuída no aplicativo.
 export const VAPID_PUBLIC_KEY =
@@ -80,6 +81,38 @@ export function takeOpenRequest(): Promise<unknown> {
     };
   });
 }
+// Troca a lista de notificações anotadas pela que está agora na central e devolve
+// a anterior. Comparando as duas, o sistema descobre qual foi tocada no iPhone.
+export function swapShownNotifications(
+  current: ShownNotification[],
+): Promise<ShownNotification[] | null> {
+  return new Promise((resolve) => {
+    if (typeof indexedDB === "undefined") return resolve(null);
+    const open = indexedDB.open("residual-push-session-v1", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("state");
+    open.onerror = () => resolve(null);
+    open.onsuccess = () => {
+      const db = open.result,
+        tx = db.transaction("state", "readwrite"),
+        store = tx.objectStore("state"),
+        req = store.get("shown");
+      let before: ShownNotification[] | null = null;
+      req.onsuccess = () => {
+        before = Array.isArray(req.result) ? (req.result as ShownNotification[]) : null;
+        store.put(current.slice(-30), "shown");
+      };
+      tx.oncomplete = () => {
+        db.close();
+        resolve(before);
+      };
+      tx.onabort = () => {
+        db.close();
+        resolve(null);
+      };
+    };
+  });
+}
+
 // Diagnóstico temporário das notificações: os mesmos registros que o service worker
 // anota (últimos 40), para ver no aparelho onde o toque deixa de abrir a aba certa.
 export type TraceItem = { at: number; step: string; detail: string; v?: string };

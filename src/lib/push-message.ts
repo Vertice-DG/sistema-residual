@@ -33,3 +33,18 @@ export function readOpenRequest(data: unknown, now: number, origin: string): str
   }
   return systemPath(req.url, origin);
 }
+
+export type ShownNotification = { tag: string; url: string; at: number };
+
+// No iPhone, tocar na notificação não avisa o sistema: ele só traz o app para frente.
+// Mas a notificação tocada sai da central. A que estava lá antes e sumiu agora é a
+// tocada; se sumiram várias, vale a mais recente.
+export function tappedNotification(
+  before: ShownNotification[] | null,
+  currentTags: string[],
+): ShownNotification | null {
+  const now = new Set(currentTags);
+  let pick: ShownNotification | null = null;
+  for (const n of before ?? []) if (!now.has(n.tag) && (!pick || n.at > pick.at)) pick = n;
+  return pick;
+}
