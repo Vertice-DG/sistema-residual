@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, Navigate, useRouterState } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/use-auth";
-import { OverduePayablesAlert } from "@/components/OverduePayablesAlert";
+import { FinanceAlertsPopup } from "@/components/FinanceAlertsPopup";
 import { AppShell } from "@/components/AppShell";
 import { ClientImpersonationBanner } from "@/components/ClientImpersonationBanner";
 import { useQuery } from "@tanstack/react-query";
@@ -123,7 +123,7 @@ function AppLayout() {
   if (isIso)
     return (
       <>
-        <OverduePayablesAlert />
+        <FinanceAlertsPopup />
         <IsoShell
           key={clientIsoId ?? "internal"}
           clientWorkspaceId={isClient ? clientIsoId : undefined}
@@ -138,7 +138,7 @@ function AppLayout() {
     profile.email?.trim().toLowerCase() === "residual@master.com";
   const workspace = (
     <AppShell showClientIso={isClient && Boolean(clientIsoId)}>
-      <OverduePayablesAlert />
+      <FinanceAlertsPopup />
       <DataSourceView tab={reviewTab}><Outlet /></DataSourceView>
       <ClientImpersonationBanner />
     </AppShell>

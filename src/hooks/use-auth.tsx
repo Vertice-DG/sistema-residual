@@ -287,6 +287,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (s?.user) {
           if (event === "SIGNED_IN" || event === "USER_UPDATED") scheduleProfileLoad(s.user.id);
         } else {
+          if (event === "SIGNED_OUT") {
+            setTimeout(() => {
+              void import("@/lib/web-push").then((m) => m.disablePush(true)).catch(() => {});
+            }, 0);
+          }
           loadedProfileUserId.current = null;
           loadingProfileUserId.current = null;
           setProfile(null);
@@ -304,7 +309,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(data.session);
       setUser(data.session?.user ?? null);
       if (data.session?.user) scheduleProfileLoad(data.session.user.id);
-      else setLoading(false);
+      else {
+        setLoading(false);
+        void import("@/lib/web-push").then((m) => m.disablePush(true)).catch(() => {});
+      }
     });
     return () => sub.subscription.unsubscribe();
   }, []);
@@ -318,6 +326,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Sair durante "Entrar como cliente" volta ao administrador; o signOut abaixo
     // derrubaria também a sessão real do cliente.
     if (isImpersonatingClient()) return stopClientImpersonation();
+    // Quem sai deixa de receber avisos no celular deste aparelho.
+    await import("@/lib/web-push").then((m) => m.disablePush()).catch(() => {});
     // Supabase clears the persisted browser session; the listener above resets local React state.
     synchronizeQuerySession(null);
     await supabase.auth.signOut();

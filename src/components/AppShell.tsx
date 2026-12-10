@@ -41,7 +41,6 @@ import {
   Recycle,
   MapPinned,
   KeyRound,
-  AlertTriangle,
   ClipboardCheck,
   HandCoins,
   Wallet,
@@ -491,17 +490,7 @@ export function AppShell({
 
       <main className="flex-1 overflow-x-hidden md:pt-0 pt-12">
         <div className="hidden md:flex sticky top-0 z-30 items-center justify-between px-4 py-2 bg-background/80 backdrop-blur border-b">
-          {isAdmin || hasPermission("dashboard") ? (
-            <Link
-              to={DOCUMENTS_ONLY ? DOCUMENTS_PATH : "/dashboard"}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-destructive transition hover:bg-destructive/10"
-              title="Alertas de documentos"
-            >
-              <AlertTriangle className="h-5 w-5" />
-            </Link>
-          ) : (
-            <span />
-          )}
+          <span />
           <div className="flex items-center gap-3">
             <div id="app-updates-desktop" />
             {!isClient && !DOCUMENTS_ONLY && <EnvironmentSwitch active="management" />}

@@ -19,6 +19,8 @@ import {
   type DueAlertFocus,
   type DueAlertSummary,
 } from "@/lib/finance-alerts";
+import { PushNotificationToggle } from "@/components/PushNotificationToggle";
+import { syncPush } from "@/lib/web-push";
 
 interface Notification {
   id: string;
@@ -81,7 +83,7 @@ function NotificationList({ finance }: { finance?: FinancialNotices }) {
   const load = async () => {
     if (!user) return;
     const notifications = () =>
-      (supabase.from("notifications") as any).select("*").eq("user_id", user.id);
+      (supabase.from("notifications") as any).select("*").eq("user_id", user.id).neq("type", "finance_due");
     const [{ data: recent }, { data: unreadAssignments }] = await Promise.all([
       notifications().order("created_at", { ascending: false }).limit(30),
       notifications()
@@ -120,6 +122,8 @@ function NotificationList({ finance }: { finance?: FinancialNotices }) {
     };
     void load();
     startPolling();
+    // Mantém este aparelho ligado ao usuário atual para os avisos no celular.
+    void syncPush(user.id).catch(() => {});
     document.addEventListener("visibilitychange", onVisibilityChange);
     const channel = supabase
       .channel(`notifications-${user.id}-${Math.random().toString(36).slice(2)}`)
@@ -188,7 +192,7 @@ function NotificationList({ finance }: { finance?: FinancialNotices }) {
       return;
     }
     if (n.type === "document_expiry") {
-      navigate({ to: "/portal/documentos" });
+      navigate({ to: "/documentos" });
       return;
     }
     if (n.task_id) {
@@ -338,6 +342,7 @@ function NotificationList({ finance }: { finance?: FinancialNotices }) {
             </div>
           ))}
         </div>
+        {user && <PushNotificationToggle userId={user.id} />}
       </PopoverContent>
     </Popover>
   );
