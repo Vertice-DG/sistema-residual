@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useDataSource } from "@/hooks/use-data-source";
-import { matchesCustomerMode } from "@/lib/test-customers";
+import { matchesCustomerMode, type DataMode } from "@/lib/test-customers";
 import { table } from "@/lib/company";
 import { supabase } from "@/integrations/supabase/client";
 import type { AdvisoryEntry, AdvisoryReport, ReportListItem } from "@/lib/advisory";
@@ -11,9 +11,11 @@ export async function advisoryRpc<T>(name: string, args: Record<string, unknown>
   if (error) throw Error(error.message);
   return data as T;
 }
-export function useAdvisoryReports() {
+// `only` fixa o modo de dados (o painel usa sempre os dados reais).
+export function useAdvisoryReports(only?: DataMode) {
   const { user, loading, isClient, hasPermission } = useAuth(),
-    mode = useDataSource()?.mode ?? "real";
+    selected = useDataSource()?.mode ?? "real",
+    mode = only ?? selected;
   return useQuery({
     queryKey: ["advisory-reports", user?.id, mode],
     enabled: !!user && !loading && !isClient && hasPermission("advisory"),

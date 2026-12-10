@@ -150,9 +150,14 @@ function AppLayout() {
   const workspace = (
     <AppShell showClientIso={isClient && Boolean(clientIsoId)}>
       <FinanceAlertsPopup />
-      <DataSourceView tab={reviewTab}>
+      {/* O painel mostra sempre os dados reais, então não oferece a troca de origem. */}
+      {pathname === PAINEL_PATH ? (
         <Outlet />
-      </DataSourceView>
+      ) : (
+        <DataSourceView tab={reviewTab}>
+          <Outlet />
+        </DataSourceView>
+      )}
       <ClientImpersonationBanner />
     </AppShell>
   );

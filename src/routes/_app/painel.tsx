@@ -15,7 +15,6 @@ import { useAdvisoryDashboard, useAdvisoryReports } from "@/hooks/use-advisory";
 import { DOCUMENTS_PATH } from "@/lib/app-mode";
 import { usePayableAlerts } from "@/hooks/use-payable-alerts";
 import { useContractReceipts } from "@/hooks/use-contract-receipts";
-import { useDataSource } from "@/hooks/use-data-source";
 import {
   receiptDueRow,
   receivablesByClient,
@@ -36,6 +35,10 @@ import {
   type DashboardAlert,
   type EntryFilter,
 } from "@/lib/advisory-dashboard";
+
+// O painel mostra só a operação real: clientes fictícios de teste nunca entram,
+// qualquer que seja o modo escolhido no topo.
+const DASHBOARD_MODE = "real" as const;
 
 export const Route = createFileRoute("/_app/painel")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -126,7 +129,7 @@ function Painel() {
   const [allLimits, setAllLimits] = useState(false);
   const { cliente } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const reports = useAdvisoryReports();
+  const reports = useAdvisoryReports(DASHBOARD_MODE);
   const data = useAdvisoryDashboard(reports.data ?? []);
   const clients = data.latest;
   const selected = clients.length === 1 ? clients[0] : clients.find((c) => c.client_id === cliente);
@@ -489,9 +492,8 @@ const DUE_ROWS: [DueAlertFocus, string][] = [
 
 // Financeiro no painel: as mesmas fontes do sino, então os números batem.
 function FinanceBlocks({ userId }: { userId: string }) {
-  const mode = useDataSource()?.mode ?? "real";
-  const payables = usePayableAlerts(mode !== "test");
-  const receipts = useContractReceipts(userId, mode);
+  const payables = usePayableAlerts();
+  const receipts = useContractReceipts(userId, DASHBOARD_MODE);
   const today = payables.today;
   const receivable = summarizeDueAlerts(receipts.rows.map(receiptDueRow), today);
   const debtors = receivablesByClient(receipts.rows, today);
@@ -623,7 +625,7 @@ const ROW =
 // Comercial no painel: propostas sem resposta e contratos fechados (as duas
 // assinaturas) no mês corrente. Cada linha abre a tela já filtrada.
 function CommercialBlock({ userId }: { userId: string }) {
-  const mode = useDataSource()?.mode ?? "real";
+  const mode = DASHBOARD_MODE;
   const proposals = useProposals();
   const contracts = useQuery({
     queryKey: ["contract-register", userId, mode, "painel"],
