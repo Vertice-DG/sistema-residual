@@ -10,7 +10,8 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { ChevronDown, ChevronRight, Paperclip } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocation } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -25,7 +26,6 @@ import {
 } from "@/lib/contract-receipts";
 import {
   type PendingDocument,
-  readReceipts,
   saveReceipt,
   settleReceipt,
   filesFor,
@@ -33,7 +33,6 @@ import {
   downloadRevenueFile,
 } from "@/lib/receipt-store";
 import {
-  todayIso,
   shortDate,
   money,
   proposalCode,
@@ -44,6 +43,10 @@ import {
   type ConsultingContent,
 } from "@/lib/proposals";
 import { executionDays } from "@/lib/proposal-billing";
+import { useContractReceipts } from "@/hooks/use-contract-receipts";
+import { useFinanceToday } from "@/hooks/use-finance-today";
+import { FinanceDueAlerts } from "@/components/FinanceDueAlerts";
+import { dueAlertBucket, dueAlertFocus, receiptDueRow, summarizeDueAlerts, type DueAlertFocus } from "@/lib/finance-alerts";
 
 function DocumentPicker({
   busy,
@@ -429,6 +432,7 @@ export function ReceiptList({
   contracts = [],
   contractsLoading = false,
   contractsError,
+  focus,
 }: {
   scope: string;
   clientOnly?: boolean;
@@ -436,26 +440,21 @@ export function ReceiptList({
   contracts?: RevenueSource[];
   contractsLoading?: boolean;
   contractsError?: string;
+  focus?: DueAlertFocus;
 }) {
-  const today = todayIso();
+  const today = useFinanceToday();
+  const location = useLocation();
   const [period, setPeriod] = useState<Period>(() =>
-    clientOnly ? { kind: "all" } : { kind: "month", month: today.slice(0, 7) },
+    clientOnly || focus ? { kind: "all" } : { kind: "month", month: today.slice(0, 7) },
   );
-  const [filter, setFilter] = useState("Todos"),
+  const [filter, setFilter] = useState<string>(focus || "Todos"),
     [term, setTerm] = useState("");
-  const list = useQuery({
-    queryKey: ["contract-receipts", scope],
-    queryFn: () => readReceipts(scope),
-    refetchInterval: 30000,
-  });
-  const includeLocalTests = scope !== "demo-dec10" && mode !== "real";
-  const localTests = useQuery({
-    queryKey: ["contract-receipts", "demo-dec10"],
-    queryFn: () => readReceipts("demo-dec10"),
-    enabled: includeLocalTests,
-  });
-  const localRows = includeLocalTests ? (localTests.data ?? []) : [];
-  const localIds = new Set(localRows.map((r) => r.id));
+  const list = useContractReceipts(scope, mode);
+  const { localIds } = list;
+  useEffect(() => {
+    setFilter(focus || "Todos"); setTerm("");
+    setPeriod(clientOnly || focus ? { kind: "all" } : { kind: "month", month: today.slice(0, 7) });
+  }, [focus, clientOnly, scope, location]);
   const showContracts = !clientOnly && (filter === "Todos" || filter === "A faturar");
   const matches = (name: string, number: string) =>
     [name, number].some((v) =>
@@ -464,10 +463,7 @@ export function ReceiptList({
   const pending = showContracts
     ? contracts.filter((p) => matches(p.client_name, p.contract_number || proposalCode(p)))
     : [];
-  const accountRows = (list.data ?? []).filter(
-    (r) => scope === "demo-dec10" || matchesCustomerMode(r.client_name, mode),
-  );
-  const periodRows = [...accountRows, ...localRows].filter((r) =>
+  const periodRows = list.rows.filter((r) =>
     inPeriod(r.paid_on ?? r.due_on, period),
   );
   const sum = (paid: boolean) =>
@@ -475,6 +471,7 @@ export function ReceiptList({
   const filtered = periodRows
     .filter((r) => {
       if (!matches(r.client_name, r.contract_number)) return false;
+      if (dueAlertFocus(filter)) return dueAlertBucket(receiptDueRow(r), today) === filter;
       if (filter === "Hoje" || filter === "Semana" || filter === "Em aberto") return !r.paid_on;
       return filter === "Todos" || receiptState(r, today) === filter;
     })
@@ -491,21 +488,26 @@ export function ReceiptList({
   }
   return (
     <section className="space-y-4">
+      {!clientOnly && <FinanceDueAlerts kind="receivable"
+        summary={summarizeDueAlerts(list.rows.map(receiptDueRow), today)}
+        loading={list.isLoading} error={list.error}
+        onSelect={(value) => { setFilter(value); setPeriod({ kind: "all" }); setTerm(""); }} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PeriodFilter
           value={period}
           onChange={(next) => {
             setPeriod(next);
-            if (filter === "Hoje" || filter === "Semana") setFilter("Em aberto");
+            if (filter === "Hoje" || filter === "Semana" || dueAlertFocus(filter)) setFilter("Em aberto");
           }}
         />
       </div>
       <div className="flex flex-wrap gap-2" aria-label="Filtros rápidos de contas a receber">
         {Object.entries({
           ...(!clientOnly ? { "A faturar": "A faturar" } : {}),
-          Hoje: "A receber hoje",
+          today: "A receber hoje",
           Semana: "Nesta semana",
-          "Em atraso": "Vencidas",
+          overdue: "Vencidas",
+          upcoming: "Próximos 7 dias",
           "Em aberto": "Em aberto",
           Recebido: "Recebidas",
         }).map(([value, label]) => (

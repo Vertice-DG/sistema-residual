@@ -1,6 +1,6 @@
 import { SupplierNotes, ExpenseImport } from "@/components/receitas/SupplierNotes";
 import { useAuth } from "@/hooks/use-auth";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -39,6 +39,9 @@ import { uploadPayableAttachments } from "@/lib/payable-attachments";
 import { matchesPayableStatus, payableInstallments, payableWeek } from "@/lib/payable-plans";
 import { FinanceCategoryPicker } from "@/components/FinanceCategoryPicker";
 import { FinanceTable } from "@/components/FinanceTable";
+import { FinanceDueAlerts } from "@/components/FinanceDueAlerts";
+import { dueAlertBucket, summarizeDueAlerts, type DueAlertFocus } from "@/lib/finance-alerts";
+import { useFinanceToday } from "@/hooks/use-finance-today";
 const money = (cents: number) =>
   (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const date = (value: string | null) =>
@@ -75,9 +78,10 @@ export function EnterpriseFinance({
 }: {
   kind: FinanceKind;
   embedded?: boolean;
-  focus?: "overdue" | "urgent";
+  focus?: DueAlertFocus | "urgent";
 }) {
   const { user } = useAuth();
+  const location = useLocation();
   const payable = kind === "payable";
   const accounts = useFinanceAccounts();
   const recurring = useFinanceRecurrences();
@@ -95,7 +99,7 @@ export function EnterpriseFinance({
   const [bankFilter, setBankFilter] = useState("");
   const [centerFilter, setCenterFilter] = useState("");
   const flow = useBillingFlowData();
-  const today = localFinanceToday();
+  const today = useFinanceToday();
   const [period, setPeriod] = useState<Period>(
       focus ? { kind: "all" } : { kind: "month", month: today.slice(0, 7) },
     ),
@@ -108,7 +112,12 @@ export function EnterpriseFinance({
     setPeriod(focus ? { kind: "all" } : { kind: "month", month: localFinanceToday().slice(0, 7) });
     setStatus(focus || "all");
     setShowDeleted(false);
-  }, [focus, kind]);
+    if (focus) {
+      setSearch("");
+      setBankFilter("");
+      setCenterFilter("");
+    }
+  }, [focus, kind, location]);
   const [uploading, setUploading] = useState(false);
   const [attachmentTarget, setAttachmentTarget] = useState<{
     accountId: string;
@@ -187,7 +196,7 @@ export function EnterpriseFinance({
           `${r.description} ${r.counterparty} ${r.category}`
             .toLocaleLowerCase("pt-BR")
             .includes(search.toLocaleLowerCase("pt-BR"))) &&
-        matchesPayableStatus(r, status, today),
+        (status === "upcoming" ? dueAlertBucket(r, today) === "upcoming" : matchesPayableStatus(r, status, today)),
     )
     .sort((a, b) => (a.dueOn || "9999").localeCompare(b.dueOn || "9999"));
   const flowError = [
@@ -452,6 +461,13 @@ export function EnterpriseFinance({
           <h1 className="text-3xl font-bold">{accountTitles[kind]}</h1>
         </header>
       )}
+      <FinanceDueAlerts kind={kind}
+        summary={summarizeDueAlerts(all.filter((r) => r.kind === kind), today)}
+        loading={accounts.isLoading || flowLoading} error={accounts.error || flowError}
+        onSelect={(value) => {
+          setStatus(value); setPeriod({ kind: "all" }); setSearch("");
+          setBankFilter(""); setCenterFilter(""); setShowDeleted(false);
+        }} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PeriodFilter value={period} onChange={setPeriod} />
         <Button onClick={() => newAccount()}>
@@ -613,6 +629,7 @@ export function EnterpriseFinance({
             <option value="all">Todas as situações</option>
             <option value="open">Em aberto</option>
             <option value="urgent">Vencidas e de hoje</option>
+            <option value="upcoming">Próximos 7 dias</option>
             <option value="overdue">Vencidas</option>
             <option value="settled">{payable ? "Pagas" : "Recebidas"}</option>
           </select>

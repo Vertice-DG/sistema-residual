@@ -3,13 +3,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import type { FinanceAccount } from "@/lib/enterprise-finance";
 const table = () => supabase.from("enterprise_finance_accounts" as any) as any;
-export function useFinanceAccounts() {
+export function useFinanceAccounts(enabled = true) {
   const { user, hasPermission } = useAuth();
   const qc = useQueryClient();
   const key = ["enterprise-finance-accounts", user?.id];
   const query = useQuery({
     queryKey: key,
-    enabled: !!user && hasPermission("finance"),
+    enabled: enabled && !!user && hasPermission("finance"),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       const sync = await (supabase.rpc as any)("sync_finance_recurrences");
       if (sync.error) throw new Error(sync.error.message);

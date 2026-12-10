@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { table } from "@/lib/company";
 import type { RevenueSource } from "@/lib/contract-receipts";
 import { ReceiptList } from "./ContractRevenue";
+import type { DueAlertFocus } from "@/lib/finance-alerts";
 async function sources(
   page: number,
   mode: DataMode,
@@ -57,7 +58,7 @@ async function sources(
   });
   return { rows, more: refs.length > 25 };
 }
-export function ContractSources({ scope, mode }: { scope: string; mode: DataMode }) {
+export function ContractSources({ scope, mode, focus }: { scope: string; mode: DataMode; focus?: DueAlertFocus }) {
   const query = useQuery({
     queryKey: ["receipt-contract-sources", scope, mode],
     queryFn: async () => {
@@ -73,6 +74,7 @@ export function ContractSources({ scope, mode }: { scope: string; mode: DataMode
     <ReceiptList
       scope={scope}
       mode={mode}
+      focus={focus}
       contracts={query.data}
       contractsLoading={query.isLoading}
       contractsError={query.error?.message}

@@ -3,13 +3,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./use-auth";
 import type { CreditCard, CardPurchase } from "@/lib/credit-cards";
 const table = (name: string) => supabase.from(name as any) as any;
-export function useCreditCards() {
+export function useCreditCards(active = true) {
   const { user, hasPermission } = useAuth();
   const qc = useQueryClient();
-  const enabled = !!user && hasPermission("finance");
+  const enabled = active && !!user && hasPermission("finance");
   const cards = useQuery({
     queryKey: ["finance-credit-cards", user?.id],
     enabled,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
     queryFn: () => readAll<CreditCard>("finance_credit_cards"),
   });
   const purchases = useQuery({

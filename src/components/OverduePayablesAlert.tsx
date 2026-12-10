@@ -65,7 +65,7 @@ function PayablesAlert({ userId }: { userId: string }) {
       {pending && (
         <div
           role="alert"
-          className={`sticky top-12 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 text-sm font-semibold shadow-md md:top-[53px] ${overdueCount > 0 ? "bg-destructive text-destructive-foreground" : "bg-amber-400 text-amber-950"}`}
+          className={`relative z-20 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 text-sm font-semibold shadow-md md:sticky md:top-[53px] ${overdueCount > 0 ? "bg-destructive text-destructive-foreground" : "bg-amber-400 text-amber-950"}`}
         >
           <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">

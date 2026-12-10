@@ -25,6 +25,7 @@ import {
 } from "@/lib/proposals";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { dueAlertFocus } from "@/lib/finance-alerts";
 type Bill = Proposal & {
   base_date: string | null;
   pickup_day: string;
@@ -34,8 +35,12 @@ type Bill = Proposal & {
   state_registration: string | null;
   municipal_registration: string | null;
 };
-export const Route = createFileRoute("/_app/financeiro-propostas")({ component: Finance });
+export const Route = createFileRoute("/_app/financeiro-propostas")({
+  validateSearch: (search: Record<string, unknown>) => ({ status: dueAlertFocus(search.status) }),
+  component: Finance,
+});
 function Finance() {
+  const { status } = Route.useSearch();
   const { user } = useAuth();
   const mode=useDataSource()?.mode ?? "real";
   const [portal,setPortal]=useState(false);
@@ -58,7 +63,7 @@ function Finance() {
     <main className="mx-auto max-w-[1500px] space-y-5 p-4 sm:p-6">
       <h1 className="text-3xl font-bold">Receitas</h1>
       {mode!=="real" && <Button variant="outline" onClick={()=>setPortal(!portal)}>{portal?"Voltar às receitas":"Ver como cliente de teste"}</Button>}
-      {user && (portal && mode!=="real"?<ReceiptList scope="demo-dec10" clientOnly/>:<ContractSources scope={user.id} mode={mode}/>)}
+      {user && (portal && mode!=="real"?<ReceiptList scope="demo-dec10" clientOnly/>:<ContractSources scope={user.id} mode={mode} focus={status}/>)}
       <details><summary className="cursor-pointer font-semibold">Conferência de retiradas</summary>
       <section className="space-y-4" aria-label="Receitas">
         {list.isLoading ? (
