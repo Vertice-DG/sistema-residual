@@ -69,3 +69,19 @@ export const receiptDueRow = (r: {
   settledOn: r.paid_on,
   amountCents: r.amount_cents,
 });
+// "Quem está me devendo": parcelas em atraso agrupadas por cliente, maior valor primeiro.
+export function receivablesByClient(
+  rows: { client_name: string; due_on: string; paid_on: string | null; amount_cents: number }[],
+  today: string,
+) {
+  const groups = new Map<string, { client: string; count: number; cents: number }>();
+  for (const r of rows) {
+    if (dueAlertBucket(receiptDueRow(r), today) !== "overdue") continue;
+    const client = r.client_name?.trim() || "Sem cliente";
+    const group = groups.get(client) ?? { client, count: 0, cents: 0 };
+    group.count++;
+    group.cents += Number(r.amount_cents);
+    groups.set(client, group);
+  }
+  return [...groups.values()].sort((a, b) => b.cents - a.cents);
+}

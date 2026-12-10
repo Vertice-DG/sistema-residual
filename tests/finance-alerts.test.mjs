@@ -95,3 +95,26 @@ test("atalhos aceitam somente os três filtros de aviso", () => {
   for (const focus of ["all", "settled", "unknown", null, {}])
     assert.equal(dueAlertFocus(focus), undefined);
 });
+
+test("agrupa por cliente o que está em atraso para receber", async () => {
+  const { receivablesByClient } = await load("finance-alerts");
+  const row = (client_name, due_on, amount_cents, paid_on = null) => ({
+    client_name,
+    due_on,
+    amount_cents,
+    paid_on,
+  });
+  const rows = [
+    row("Petrocoque", "2026-11-10", 500000),
+    row("Petrocoque", "2026-12-01", 300000),
+    row("Cliente X", "2026-12-05", 900000),
+    row("Cliente X", "2026-11-01", 100000, "2026-11-02"),
+    row("Cliente Y", "2026-12-12", 200000),
+    row("Cliente Z", "2026-12-10", 50000),
+  ];
+  assert.deepEqual(receivablesByClient(rows, "2026-12-10"), [
+    { client: "Cliente X", count: 1, cents: 900000 },
+    { client: "Petrocoque", count: 2, cents: 800000 },
+  ]);
+  assert.deepEqual(receivablesByClient([], "2026-12-10"), []);
+});

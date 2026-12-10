@@ -58,7 +58,17 @@ async function sources(
   });
   return { rows, more: refs.length > 25 };
 }
-export function ContractSources({ scope, mode, focus }: { scope: string; mode: DataMode; focus?: DueAlertFocus }) {
+export function ContractSources({
+  scope,
+  mode,
+  focus,
+  client,
+}: {
+  scope: string;
+  mode: DataMode;
+  focus?: DueAlertFocus;
+  client?: string;
+}) {
   const query = useQuery({
     queryKey: ["receipt-contract-sources", scope, mode],
     queryFn: async () => {
@@ -75,6 +85,7 @@ export function ContractSources({ scope, mode, focus }: { scope: string; mode: D
       scope={scope}
       mode={mode}
       focus={focus}
+      client={client}
       contracts={query.data}
       contractsLoading={query.isLoading}
       contractsError={query.error?.message}

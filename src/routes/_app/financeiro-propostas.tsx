@@ -1,6 +1,6 @@
-import {filterCustomerMode} from "@/lib/test-customers";
-import {useDataSource} from "@/hooks/use-data-source";
-import {ReceiptList} from "@/components/receitas/ContractRevenue";
+import { filterCustomerMode } from "@/lib/test-customers";
+import { useDataSource } from "@/hooks/use-data-source";
+import { ReceiptList } from "@/components/receitas/ContractRevenue";
 import { ContractSources } from "@/components/receitas/ContractSources";
 import { standbyClause } from "@/lib/proposals";
 import { createFileRoute } from "@tanstack/react-router";
@@ -11,7 +11,12 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { table } from "@/lib/company";
 import { commercialRpc } from "@/lib/commercial-clients";
-import { billingLines, executionDays, orderedPriceItems, freightTotal } from "@/lib/proposal-billing";
+import {
+  billingLines,
+  executionDays,
+  orderedPriceItems,
+  freightTotal,
+} from "@/lib/proposal-billing";
 import {
   addDays,
   isWaste,
@@ -36,22 +41,29 @@ type Bill = Proposal & {
   municipal_registration: string | null;
 };
 export const Route = createFileRoute("/_app/financeiro-propostas")({
-  validateSearch: (search: Record<string, unknown>) => ({ status: dueAlertFocus(search.status) }),
+  validateSearch: (search: Record<string, unknown>) => ({
+    status: dueAlertFocus(search.status),
+    // Vindo do painel ("quem está me devendo"), a busca já abre no cliente.
+    cliente:
+      typeof search.cliente === "string" && search.cliente.length <= 200
+        ? search.cliente
+        : undefined,
+  }),
   component: Finance,
 });
 function Finance() {
-  const { status } = Route.useSearch();
+  const { status, cliente } = Route.useSearch();
   const { user } = useAuth();
-  const mode=useDataSource()?.mode ?? "real";
-  const [portal,setPortal]=useState(false);
+  const mode = useDataSource()?.mode ?? "real";
+  const [portal, setPortal] = useState(false);
   const [page, setPage] = useState(0);
   const list = useQuery({
-    queryKey: ["approved-billing", user?.id,mode, page],
+    queryKey: ["approved-billing", user?.id, mode, page],
     refetchOnMount: "always",
     refetchInterval: 15000,
     staleTime: 0,
     queryFn: async () => {
-      const { data, error } = await filterCustomerMode(table("approved_billing").select("*"),mode)
+      const { data, error } = await filterCustomerMode(table("approved_billing").select("*"), mode)
         .order("year", { ascending: false })
         .order("number", { ascending: false })
         .range(page * 25, page * 25 + 25);
@@ -62,36 +74,47 @@ function Finance() {
   return (
     <main className="mx-auto max-w-[1500px] space-y-5 p-4 sm:p-6">
       <h1 className="text-3xl font-bold">Receitas</h1>
-      {mode!=="real" && <Button variant="outline" onClick={()=>setPortal(!portal)}>{portal?"Voltar às receitas":"Ver como cliente de teste"}</Button>}
-      {user && (portal && mode!=="real"?<ReceiptList scope="demo-dec10" clientOnly/>:<ContractSources scope={user.id} mode={mode} focus={status}/>)}
-      <details><summary className="cursor-pointer font-semibold">Conferência de retiradas</summary>
-      <section className="space-y-4" aria-label="Receitas">
-        {list.isLoading ? (
-          "Carregando propostas aprovadas…"
-        ) : list.isError ? (
-          <p role="alert">{list.error.message}</p>
-        ) : !list.data?.length ? (
-          "Nenhuma retirada para faturar nesta página."
+      {mode !== "real" && (
+        <Button variant="outline" onClick={() => setPortal(!portal)}>
+          {portal ? "Voltar às receitas" : "Ver como cliente de teste"}
+        </Button>
+      )}
+      {user &&
+        (portal && mode !== "real" ? (
+          <ReceiptList scope="demo-dec10" clientOnly />
         ) : (
-          <div className="overflow-hidden rounded-xl border bg-card divide-y">
-            {list.data.slice(0, 25).map((p) => (
-              <BillingRow key={p.id} p={p} />
-            ))}
+          <ContractSources scope={user.id} mode={mode} focus={status} client={cliente} />
+        ))}
+      <details>
+        <summary className="cursor-pointer font-semibold">Conferência de retiradas</summary>
+        <section className="space-y-4" aria-label="Receitas">
+          {list.isLoading ? (
+            "Carregando propostas aprovadas…"
+          ) : list.isError ? (
+            <p role="alert">{list.error.message}</p>
+          ) : !list.data?.length ? (
+            "Nenhuma retirada para faturar nesta página."
+          ) : (
+            <div className="overflow-hidden rounded-xl border bg-card divide-y">
+              {list.data.slice(0, 25).map((p) => (
+                <BillingRow key={p.id} p={p} />
+              ))}
+            </div>
+          )}
+          <div className="flex gap-2">
+            {page > 0 && (
+              <Button variant="outline" onClick={() => setPage(page - 1)}>
+                Anterior
+              </Button>
+            )}
+            {(list.data?.length ?? 0) > 25 && (
+              <Button variant="outline" onClick={() => setPage(page + 1)}>
+                Próxima
+              </Button>
+            )}
           </div>
-        )}
-        <div className="flex gap-2">
-          {page > 0 && (
-            <Button variant="outline" onClick={() => setPage(page - 1)}>
-              Anterior
-            </Button>
-          )}
-          {(list.data?.length ?? 0) > 25 && (
-            <Button variant="outline" onClick={() => setPage(page + 1)}>
-              Próxima
-            </Button>
-          )}
-        </div>
-      </section></details>
+        </section>
+      </details>
     </main>
   );
 }
@@ -118,15 +141,29 @@ function BillingRow({ p }: { p: Bill }) {
     waste?.groups?.flatMap((group) => withdrawalLines(group).map((line) => line.total)) ?? [];
   const exchanges = p.exchanges ?? [];
   const exchangeTotal = exchanges.reduce((sum, e) => sum + Number(e.amount), 0);
-  const extraFreights = waste?.charge_mode === "standby" ? waste.freights ?? [] : !waste ? (p.content as ConsultingContent).freights ?? [] : [];
+  const extraFreights =
+    waste?.charge_mode === "standby"
+      ? (waste.freights ?? [])
+      : !waste
+        ? ((p.content as ConsultingContent).freights ?? [])
+        : [];
   const extraShipping = freightTotal(extraFreights);
   const monthly = !waste ? (p.content as ConsultingContent).monthly_price : null;
   const value = !waste
-    ? money(monthly == null || extraShipping === null ? null : monthly + extraShipping + exchangeTotal)
+    ? money(
+        monthly == null || extraShipping === null ? null : monthly + extraShipping + exchangeTotal,
+      )
     : waste.charge_mode === "standby"
-      ? (waste.standby_rate == null ? "Diária a combinar" : money(waste.standby_rate) + " / dia")
-      : totals.length === 1 && totals[0] !== null ? money(totals[0] + exchangeTotal)
-      : waste.destination_package ? "Por resíduo e cidade" : totals.length > 1 ? "Por material" : "Conferir valor";
+      ? waste.standby_rate == null
+        ? "Diária a combinar"
+        : money(waste.standby_rate) + " / dia"
+      : totals.length === 1 && totals[0] !== null
+        ? money(totals[0] + exchangeTotal)
+        : waste.destination_package
+          ? "Por resíduo e cidade"
+          : totals.length > 1
+            ? "Por material"
+            : "Conferir valor";
   const due =
     days == null
       ? "Conferir prazo"
@@ -156,7 +193,15 @@ function BillingRow({ p }: { p: Bill }) {
         </span>
         <span className="text-right">
           <span className="block text-xs text-muted-foreground">
-            {exchanges.length ? "Com trocas" : waste?.charge_mode === "standby" ? "Diária" : waste ? "Mínimo + fretes" : extraFreights.length ? "Mensalidade + fretes" : "Mensalidade"}
+            {exchanges.length
+              ? "Com trocas"
+              : waste?.charge_mode === "standby"
+                ? "Diária"
+                : waste
+                  ? "Mínimo + fretes"
+                  : extraFreights.length
+                    ? "Mensalidade + fretes"
+                    : "Mensalidade"}
           </span>
           <strong className="text-sm tabular-nums text-primary">{value}</strong>
         </span>
@@ -190,7 +235,9 @@ function BillingRow({ p }: { p: Bill }) {
                     = {money(l.base)} ·{" "}
                     {exchanges.length > 0 && <> + trocas {money(exchangeTotal)} · </>}
                     <strong>
-                      {l.total === null ? "Conferir valores" : "Total do serviço " + money(l.total + exchangeTotal)}
+                      {l.total === null
+                        ? "Conferir valores"
+                        : "Total do serviço " + money(l.total + exchangeTotal)}
                     </strong>
                   </p>
                 ))}
@@ -199,9 +246,17 @@ function BillingRow({ p }: { p: Bill }) {
           ) : (
             <p>Mensalidade · {money((p.content as ConsultingContent).monthly_price)}</p>
           )}
-          {extraFreights.length > 0 && <section className="space-y-1 text-sm"><h4 className="font-semibold">Fretes</h4>
-            {extraFreights.map(f => <p key={f.id}>{f.description || "Frete"} · {money(f.price)} / {f.unit}{f.minimum && " · mínimo: " + f.minimum}</p>)}
-          </section>}
+          {extraFreights.length > 0 && (
+            <section className="space-y-1 text-sm">
+              <h4 className="font-semibold">Fretes</h4>
+              {extraFreights.map((f) => (
+                <p key={f.id}>
+                  {f.description || "Frete"} · {money(f.price)} / {f.unit}
+                  {f.minimum && " · mínimo: " + f.minimum}
+                </p>
+              ))}
+            </section>
+          )}
         </div>
         <div className="min-w-0 space-y-3 lg:border-l lg:pl-5">
           <p className="text-sm">Retirada em {shortDate(p.pickup_day)}</p>

@@ -433,6 +433,7 @@ export function ReceiptList({
   contractsLoading = false,
   contractsError,
   focus,
+  client,
 }: {
   scope: string;
   clientOnly?: boolean;
@@ -441,6 +442,7 @@ export function ReceiptList({
   contractsLoading?: boolean;
   contractsError?: string;
   focus?: DueAlertFocus;
+  client?: string;
 }) {
   const today = useFinanceToday();
   const location = useLocation();
@@ -448,13 +450,13 @@ export function ReceiptList({
     clientOnly || focus ? { kind: "all" } : { kind: "month", month: today.slice(0, 7) },
   );
   const [filter, setFilter] = useState<string>(focus || "Todos"),
-    [term, setTerm] = useState("");
+    [term, setTerm] = useState(client ?? "");
   const list = useContractReceipts(scope, mode);
   const { localIds } = list;
   useEffect(() => {
-    setFilter(focus || "Todos"); setTerm("");
+    setFilter(focus || "Todos"); setTerm(client ?? "");
     setPeriod(clientOnly || focus ? { kind: "all" } : { kind: "month", month: today.slice(0, 7) });
-  }, [focus, clientOnly, scope, location]);
+  }, [focus, client, clientOnly, scope, location]);
   const showContracts = !clientOnly && (filter === "Todos" || filter === "A faturar");
   const matches = (name: string, number: string) =>
     [name, number].some((v) =>

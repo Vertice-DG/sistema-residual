@@ -13,6 +13,15 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { useAdvisoryDashboard, useAdvisoryReports } from "@/hooks/use-advisory";
 import { DOCUMENTS_PATH } from "@/lib/app-mode";
+import { usePayableAlerts } from "@/hooks/use-payable-alerts";
+import { useContractReceipts } from "@/hooks/use-contract-receipts";
+import { useDataSource } from "@/hooks/use-data-source";
+import {
+  receiptDueRow,
+  receivablesByClient,
+  summarizeDueAlerts,
+  type DueAlertFocus,
+} from "@/lib/finance-alerts";
 import { MONTHS } from "@/lib/advisory";
 import {
   buildDashboard,
@@ -105,7 +114,8 @@ function RowLink({
 }
 
 function Painel() {
-  const { profile, hasPermission, isClient, loading } = useAuth();
+  const { profile, user, hasPermission, isClient, loading } = useAuth();
+  const showFinance = !!user && !isClient && hasPermission("finance");
   const [allLimits, setAllLimits] = useState(false);
   const { cliente } = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -194,16 +204,19 @@ function Painel() {
           ))}
         </div>
       ) : !clients.length ? (
-        <div className="rounded-2xl border border-dashed bg-card px-5 py-10 text-center">
-          <p className="font-medium">Nenhuma assessoria cadastrada</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Abra uma assessoria para acompanhar CADRIs, limites e retiradas por aqui.
-          </p>
-          <Button asChild className="mt-4">
-            <Link to="/assessoria" search={{ relatorio: undefined }}>
-              Ir para Assessoria
-            </Link>
-          </Button>
+        <div className="space-y-6">
+          {showFinance && <FinanceBlocks userId={user!.id} />}
+          <div className="rounded-2xl border border-dashed bg-card px-5 py-10 text-center">
+            <p className="font-medium">Nenhuma assessoria cadastrada</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Abra uma assessoria para acompanhar CADRIs, limites e retiradas por aqui.
+            </p>
+            <Button asChild className="mt-4">
+              <Link to="/assessoria" search={{ relatorio: undefined }}>
+                Ir para Assessoria
+              </Link>
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
@@ -251,6 +264,8 @@ function Painel() {
                 )}
               </div>
             </Section>
+
+            {showFinance && <FinanceBlocks userId={user!.id} />}
 
             <Section title={`Destinado em ${year}`}>
               <div className="rounded-2xl border bg-card p-4">
@@ -452,5 +467,143 @@ function Painel() {
         </div>
       )}
     </main>
+  );
+}
+
+const money = (cents: number) =>
+  (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const DUE_ROWS: [DueAlertFocus, string][] = [
+  ["overdue", "Vencidas"],
+  ["today", "Vencem hoje"],
+  ["upcoming", "Próximos 7 dias"],
+];
+
+// Financeiro no painel: as mesmas fontes do sino, então os números batem.
+function FinanceBlocks({ userId }: { userId: string }) {
+  const mode = useDataSource()?.mode ?? "real";
+  const payables = usePayableAlerts(mode !== "test");
+  const receipts = useContractReceipts(userId, mode);
+  const today = payables.today;
+  const receivable = summarizeDueAlerts(receipts.rows.map(receiptDueRow), today);
+  const debtors = receivablesByClient(receipts.rows, today);
+  const [allDebtors, setAllDebtors] = useState(false);
+  const owed = debtors.reduce((sum, d) => sum + d.cents, 0);
+  const loading = payables.isLoading || receipts.isLoading;
+
+  const dueRow = (
+    to: "/contas-a-pagar" | "/financeiro-propostas",
+    status: DueAlertFocus,
+    label: string,
+    item: { count: number; cents: number },
+  ) => {
+    const tone =
+      item.count && status === "overdue"
+        ? "text-destructive"
+        : item.count && status === "today"
+          ? "text-warning"
+          : "";
+    return (
+      <Link
+        key={status}
+        to={to}
+        search={{ status }}
+        aria-label={`${label}: ${item.count}, ${money(item.cents)}`}
+        className="group flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/40 active:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+        <span
+          className={`min-w-0 flex-1 text-sm ${item.count ? "font-medium" : "text-muted-foreground"}`}
+        >
+          {label}
+        </span>
+        <span className="shrink-0 text-right text-sm tabular-nums">
+          <span className={`font-semibold ${tone}`}>{item.count ? money(item.cents) : "—"}</span>
+          {item.count > 0 && (
+            <span className="block text-xs text-muted-foreground">
+              {item.count} {item.count === 1 ? "conta" : "contas"}
+            </span>
+          )}
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+      </Link>
+    );
+  };
+
+  const failed = (error: unknown) =>
+    error ? (
+      <p role="alert" className="px-4 py-4 text-sm text-destructive">
+        Não foi possível carregar.
+      </p>
+    ) : null;
+
+  return (
+    <>
+      <Section title="A pagar">
+        <div className="divide-y overflow-hidden rounded-2xl border bg-card">
+          {failed(payables.error) ??
+            (loading ? (
+              <div className="h-40 animate-pulse bg-muted/50" aria-busy="true" />
+            ) : (
+              DUE_ROWS.map(([status, label]) =>
+                dueRow("/contas-a-pagar", status, label, payables.summary[status]),
+              )
+            ))}
+        </div>
+      </Section>
+
+      <Section title="Quem está me devendo" aside={owed ? `${money(owed)} em atraso` : undefined}>
+        <div className="divide-y overflow-hidden rounded-2xl border bg-card">
+          {failed(receipts.error) ??
+            (loading ? (
+              <div className="h-40 animate-pulse bg-muted/50" aria-busy="true" />
+            ) : (
+              <>
+                {debtors.length ? (
+                  (allDebtors ? debtors : debtors.slice(0, 5)).map((d) => (
+                    <Link
+                      key={d.client}
+                      to="/financeiro-propostas"
+                      search={{ status: "overdue", cliente: d.client }}
+                      aria-label={`${d.client}: ${d.count} em atraso, ${money(d.cents)}`}
+                      className="group flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/40 active:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{d.client}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {d.count} {d.count === 1 ? "parcela em atraso" : "parcelas em atraso"}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-sm font-semibold tabular-nums text-destructive">
+                        {money(d.cents)}
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                    </Link>
+                  ))
+                ) : (
+                  <div className="flex items-center gap-3 px-4 py-4 text-sm">
+                    <CheckCircle2 className="h-5 w-5 text-success" />
+                    Ninguém em atraso.
+                  </div>
+                )}
+                {debtors.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setAllDebtors((v) => !v)}
+                    className="flex min-h-12 w-full items-center justify-center px-4 text-sm font-medium text-primary hover:bg-accent/40"
+                  >
+                    {allDebtors ? "Mostrar só os 5 maiores" : `Ver todos os ${debtors.length}`}
+                  </button>
+                )}
+                {dueRow("/financeiro-propostas", "today", "Vencem hoje", receivable.today)}
+                {dueRow(
+                  "/financeiro-propostas",
+                  "upcoming",
+                  "Vencem nos próximos 7 dias",
+                  receivable.upcoming,
+                )}
+              </>
+            ))}
+        </div>
+      </Section>
+    </>
   );
 }
