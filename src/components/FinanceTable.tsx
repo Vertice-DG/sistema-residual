@@ -102,237 +102,296 @@ export function FinanceTable({
     "Situação",
     "Ações",
   ];
-  return (
-    <div className="max-h-[72vh] overflow-auto rounded-lg border">
-      <table className="w-full min-w-[1120px] border-separate border-spacing-0 text-sm">
-        <thead>
-          <tr>
-            {headers.map((h) => (
-              <th key={h} className={`${head} ${h === "Valor" ? "text-right" : ""}`}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((source) => {
-            const settledOn = source.id in pending ? pending[source.id] : source.settledOn;
-            const row = { ...source, settledOn };
-            const urgency = showDeleted ? "upcoming" : financeUrgency(row, today);
-            const partial = row.source === "card" && !!row.paidCents && !settledOn;
-            const card = row.source === "card";
-            const centerIndex = (centers || []).findIndex((c) => c.id === row.costCenterId);
-            const paidWord = row.kind === "payable" ? "pago" : "recebido";
-            return (
-              <tr
-                key={row.id}
-                data-paid={!!settledOn && !showDeleted}
-                className={`group/row transition-colors duration-300 ${rowTones[urgency]}`}
+  // Cada linha vira um conjunto de peças, usadas na tabela (computador) e nos
+  // cartões (celular), para as duas versões mostrarem e fazerem o mesmo.
+  const items = rows.map((source) => {
+    const settledOn = source.id in pending ? pending[source.id] : source.settledOn;
+    const row = { ...source, settledOn };
+    const urgency = showDeleted ? "upcoming" : financeUrgency(row, today);
+    const partial = row.source === "card" && !!row.paidCents && !settledOn;
+    const card = row.source === "card";
+    const centerIndex = (centers || []).findIndex((c) => c.id === row.costCenterId);
+    const paidWord = row.kind === "payable" ? "pago" : "recebido";
+    return {
+      source,
+      row,
+      settledOn,
+      urgency,
+      toggle: (
+        <>
+          {!showDeleted &&
+            (row.canSettle || card ? (
+              <button
+                type="button"
+                aria-pressed={!!settledOn}
+                aria-label={`${settledOn ? "Desfazer baixa de" : `Marcar como ${paidWord}:`} ${row.description}`}
+                title={settledOn ? "Desfazer baixa" : `Marcar como ${paidWord}`}
+                disabled={row.id in pending}
+                onClick={() => onToggle(source)}
+                className="group/check inline-grid h-8 w-8 place-items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <td className={`${cell} w-12 px-1 text-center`}>
-                  {!showDeleted &&
-                    (row.canSettle || card ? (
-                      <button
-                        type="button"
-                        aria-pressed={!!settledOn}
-                        aria-label={`${settledOn ? "Desfazer baixa de" : `Marcar como ${paidWord}:`} ${row.description}`}
-                        title={settledOn ? "Desfazer baixa" : `Marcar como ${paidWord}`}
-                        disabled={row.id in pending}
-                        onClick={() => onToggle(source)}
-                        className="group/check inline-grid h-8 w-8 place-items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <span
-                          className={`grid h-4 w-4 place-items-center rounded border transition-colors ${settledOn ? "border-emerald-700 text-emerald-800 dark:border-emerald-300 dark:text-emerald-200" : "border-muted-foreground/50 bg-background text-transparent group-hover/check:border-emerald-600"}`}
-                        >
-                          <Check className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />
-                        </span>
-                      </button>
-                    ) : (
-                      <Button asChild size="icon" variant="ghost" className="h-8 w-8">
-                        <Link
-                          to="/financeiro"
-                          search={{ aba: "faturado" }}
-                          title="Conferir em Faturamento"
-                          aria-label={`Conferir ${row.description} em Faturamento`}
-                        >
-                          <ArrowUpRight className="h-4 w-4" />
-                        </Link>
-                      </Button>
-                    ))}
-                </td>
-                <td className={`${cell} whitespace-nowrap tabular-nums`}>{date(row.dueOn)}</td>
-                <td className={`${cell} min-w-64`}>
-                  <span className="flex items-center gap-2">
-                    {card && (
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-indigo-600 text-white">
-                        <CreditCard className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                    )}
-                    <span className="min-w-0">
-                      <b className="block font-semibold">{row.description}</b>
-                      <span className={`block text-xs ${secondary}`}>
-                        {card
-                          ? "Cartão de crédito"
-                          : row.source === "billing"
-                            ? "Vinculado ao Faturamento"
-                            : "Cadastro manual"}
-                        {!card && row.category && (
-                          <span
-                            className="ml-2 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5"
-                            style={{
-                              backgroundColor:
-                                (categories?.find((c) => c.name === row.category)?.color ||
-                                  "#16a34a") + "18",
-                            }}
-                          >
-                            <span
-                              className="h-2 w-2 rounded-full"
-                              style={{
-                                backgroundColor:
-                                  categories?.find((c) => c.name === row.category)?.color ||
-                                  "#16a34a",
-                              }}
-                            />
-                            {row.category}
-                          </span>
-                        )}
-                      </span>
-                    </span>
+                <span
+                  className={`grid h-4 w-4 place-items-center rounded border transition-colors ${settledOn ? "border-emerald-700 text-emerald-800 dark:border-emerald-300 dark:text-emerald-200" : "border-muted-foreground/50 bg-background text-transparent group-hover/check:border-emerald-600"}`}
+                >
+                  <Check className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />
+                </span>
+              </button>
+            ) : (
+              <Button asChild size="icon" variant="ghost" className="h-8 w-8">
+                <Link
+                  to="/financeiro"
+                  search={{ aba: "faturado" }}
+                  title="Conferir em Faturamento"
+                  aria-label={`Conferir ${row.description} em Faturamento`}
+                >
+                  <ArrowUpRight className="h-4 w-4" />
+                </Link>
+              </Button>
+            ))}
+        </>
+      ),
+      description: (
+        <>
+          <span className="flex items-center gap-2">
+            {card && (
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-indigo-600 text-white">
+                <CreditCard className="h-4 w-4" aria-hidden="true" />
+              </span>
+            )}
+            <span className="min-w-0">
+              <b className="block font-semibold">{row.description}</b>
+              <span className={`block text-xs ${secondary}`}>
+                {card
+                  ? "Cartão de crédito"
+                  : row.source === "billing"
+                    ? "Vinculado ao Faturamento"
+                    : "Cadastro manual"}
+                {!card && row.category && (
+                  <span
+                    className="ml-2 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5"
+                    style={{
+                      backgroundColor:
+                        (categories?.find((c) => c.name === row.category)?.color || "#16a34a") +
+                        "18",
+                    }}
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{
+                        backgroundColor:
+                          categories?.find((c) => c.name === row.category)?.color || "#16a34a",
+                      }}
+                    />
+                    {row.category}
                   </span>
-                  {row.manual?.payable_plan_id && (
-                    <span className="block text-xs text-muted-foreground">
-                      Parcela {row.manual.payable_part}/{row.manual.payable_parts}
-                    </span>
-                  )}
-                  {row.manual?.recurrence_id && (
-                    <span className="mt-1 inline-flex items-center gap-1 rounded bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-900 dark:bg-violet-950 dark:text-violet-100">
-                      <Repeat className="h-3 w-3" aria-hidden="true" />
-                      Recorrente
-                      {row.manual.recurrence_overridden ? " · ocorrência ajustada" : ""}
-                    </span>
-                  )}
-                </td>
-                <td className={cell}>{row.counterparty || "—"}</td>
-                {showCostCenters && (
+                )}
+              </span>
+            </span>
+          </span>
+          {row.manual?.payable_plan_id && (
+            <span className="block text-xs text-muted-foreground">
+              Parcela {row.manual.payable_part}/{row.manual.payable_parts}
+            </span>
+          )}
+          {row.manual?.recurrence_id && (
+            <span className="mt-1 inline-flex items-center gap-1 rounded bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-900 dark:bg-violet-950 dark:text-violet-100">
+              <Repeat className="h-3 w-3" aria-hidden="true" />
+              Recorrente
+              {row.manual.recurrence_overridden ? " · ocorrência ajustada" : ""}
+            </span>
+          )}
+        </>
+      ),
+      center: (
+        <>
+          {card ? (
+            <span className={`whitespace-nowrap text-xs ${secondary}`}>Detalhado na fatura</span>
+          ) : row.costCenterId ? (
+            <span
+              className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${centerTones[Math.max(centerIndex, 0) % centerTones.length]}`}
+            >
+              {centers?.[centerIndex]?.name || "Carregando…"}
+            </span>
+          ) : (
+            <span className={`whitespace-nowrap text-xs ${secondary}`}>Sem centro</span>
+          )}
+        </>
+      ),
+      bank: (
+        <>
+          {row.bankAccountId ? (
+            banks?.find((b) => b.id === row.bankAccountId)?.name || "Carregando…"
+          ) : (
+            <span className={`whitespace-nowrap text-xs ${secondary}`}>Não informado</span>
+          )}
+        </>
+      ),
+      amount: (
+        <>
+          {money(row.amountCents)}
+          {partial && (
+            <span className={`block text-xs font-normal ${secondary}`}>
+              Pago: {money(row.paidCents!)} · Em aberto: {money(row.amountCents - row.paidCents!)}
+            </span>
+          )}
+          {row.provisional && (
+            <span className="block text-xs font-normal text-amber-800 dark:text-amber-300">
+              Provisório · conferir no Faturamento
+            </span>
+          )}
+        </>
+      ),
+      status: (
+        <>
+          <Status
+            row={row}
+            today={today}
+            urgency={urgency}
+            partial={partial}
+            onChangeDate={
+              row.source === "manual" && !showDeleted ? () => onChangeDate(source) : undefined
+            }
+          />
+        </>
+      ),
+      actions: (
+        <>
+          <div className="flex items-center gap-0.5">
+            {payable && row.manual && !row.manual.credit_card_id && (
+              <IconAction
+                label={`Anexos de ${row.description}`}
+                title="Anexos"
+                disabled={busy}
+                onClick={() => onAttachments(source)}
+              >
+                <Paperclip className="h-4 w-4" />
+              </IconAction>
+            )}
+            {showDeleted ? (
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => onRestore(source)}>
+                Restaurar
+              </Button>
+            ) : card ? (
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/cartoes" search={{ card: row.cardId, month: row.invoiceMonth }}>
+                  <ReceiptText className="mr-1 h-3.5 w-3.5" />
+                  Ver fatura
+                </Link>
+              </Button>
+            ) : (
+              <>
+                <IconAction
+                  label={`${showCostCenters ? "Centro e banco" : "Banco"} de ${row.description}`}
+                  title={showCostCenters ? "Centro de custo e banco" : "Banco da despesa"}
+                  disabled={busy || classifyDisabled}
+                  onClick={() => onClassify(source)}
+                >
+                  <Tags className="h-4 w-4" />
+                </IconAction>
+                {row.manual && !row.manual.credit_card_id && (
                   <>
-                    <td className={cell}>
-                      {card ? (
-                        <span className={`whitespace-nowrap text-xs ${secondary}`}>
-                          Detalhado na fatura
-                        </span>
-                      ) : row.costCenterId ? (
-                        <span
-                          className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${centerTones[Math.max(centerIndex, 0) % centerTones.length]}`}
-                        >
-                          {centers?.[centerIndex]?.name || "Carregando…"}
-                        </span>
-                      ) : (
-                        <span className={`whitespace-nowrap text-xs ${secondary}`}>Sem centro</span>
-                      )}
-                    </td>
+                    <IconAction
+                      label={`Editar ${row.description}`}
+                      title="Editar"
+                      disabled={editDisabled}
+                      onClick={() => onEdit(source)}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </IconAction>
+                    <IconAction
+                      label={`Excluir ${row.description}`}
+                      title="Excluir"
+                      onClick={() => onDelete(source)}
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </IconAction>
                   </>
                 )}
-                <td className={cell}>
-                  {row.bankAccountId ? (
-                    banks?.find((b) => b.id === row.bankAccountId)?.name || "Carregando…"
-                  ) : (
-                    <span className={`whitespace-nowrap text-xs ${secondary}`}>Não informado</span>
-                  )}
-                </td>
-                <td className={`${cell} whitespace-nowrap text-right font-semibold tabular-nums`}>
-                  {money(row.amountCents)}
-                  {partial && (
-                    <span className={`block text-xs font-normal ${secondary}`}>
-                      Pago: {money(row.paidCents!)} · Em aberto:{" "}
-                      {money(row.amountCents - row.paidCents!)}
-                    </span>
-                  )}
-                  {row.provisional && (
-                    <span className="block text-xs font-normal text-amber-800 dark:text-amber-300">
-                      Provisório · conferir no Faturamento
-                    </span>
-                  )}
-                </td>
-                <td className={`${cell} whitespace-nowrap`}>
-                  <Status
-                    row={row}
-                    today={today}
-                    urgency={urgency}
-                    partial={partial}
-                    onChangeDate={
-                      row.source === "manual" && !showDeleted
-                        ? () => onChangeDate(source)
-                        : undefined
-                    }
-                  />
-                </td>
-                <td className={`${cell} w-32`}>
-                  <div className="flex items-center gap-0.5">
-                    {payable && row.manual && !row.manual.credit_card_id && (
-                      <IconAction
-                        label={`Anexos de ${row.description}`}
-                        title="Anexos"
-                        disabled={busy}
-                        onClick={() => onAttachments(source)}
-                      >
-                        <Paperclip className="h-4 w-4" />
-                      </IconAction>
-                    )}
-                    {showDeleted ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => onRestore(source)}
-                      >
-                        Restaurar
-                      </Button>
-                    ) : card ? (
-                      <Button size="sm" variant="outline" asChild>
-                        <Link to="/cartoes" search={{ card: row.cardId, month: row.invoiceMonth }}>
-                          <ReceiptText className="mr-1 h-3.5 w-3.5" />
-                          Ver fatura
-                        </Link>
-                      </Button>
-                    ) : (
-                      <>
-                        <IconAction
-                          label={`${showCostCenters ? "Centro e banco" : "Banco"} de ${row.description}`}
-                          title={showCostCenters ? "Centro de custo e banco" : "Banco da despesa"}
-                          disabled={busy || classifyDisabled}
-                          onClick={() => onClassify(source)}
-                        >
-                          <Tags className="h-4 w-4" />
-                        </IconAction>
-                        {row.manual && !row.manual.credit_card_id && (
-                          <>
-                            <IconAction
-                              label={`Editar ${row.description}`}
-                              title="Editar"
-                              disabled={editDisabled}
-                              onClick={() => onEdit(source)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </IconAction>
-                            <IconAction
-                              label={`Excluir ${row.description}`}
-                              title="Excluir"
-                              onClick={() => onDelete(source)}
-                            >
-                              <Trash2 className="h-4 w-4 text-destructive" />
-                            </IconAction>
-                          </>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+              </>
+            )}
+          </div>
+        </>
+      ),
+    };
+  });
+  return (
+    <>
+      {/* Celular: um cartão por conta, sem precisar arrastar para o lado. */}
+      <ul className="divide-y overflow-hidden rounded-lg border md:hidden">
+        {items.map(({ row, settledOn, urgency, toggle, description, amount, status, actions }) => (
+          <li
+            key={row.id}
+            data-paid={!!settledOn && !showDeleted}
+            className={`group/row flex gap-2 p-3 transition-colors duration-300 ${rowTones[urgency]}`}
+          >
+            <div className="-ml-1 shrink-0">{toggle}</div>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 break-words">{description}</div>
+                <div className="shrink-0 text-right font-semibold tabular-nums">{amount}</div>
+              </div>
+              <div
+                className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs ${secondary}`}
+              >
+                <span className="min-w-0 break-words">
+                  {row.counterparty ? `${row.counterparty} · ` : ""}
+                  {row.dueOn ? `vence ${date(row.dueOn)}` : date(row.dueOn)}
+                </span>
+                <span className="text-sm">{status}</span>
+              </div>
+              <div className="-ml-2">{actions}</div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden max-h-[72vh] overflow-auto rounded-lg border md:block">
+        <table className="w-full min-w-[1120px] border-separate border-spacing-0 text-sm">
+          <thead>
+            <tr>
+              {headers.map((h) => (
+                <th key={h} className={`${head} ${h === "Valor" ? "text-right" : ""}`}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {items.map(
+              ({
+                row,
+                settledOn,
+                urgency,
+                toggle,
+                description,
+                center,
+                bank,
+                amount,
+                status,
+                actions,
+              }) => (
+                <tr
+                  key={row.id}
+                  data-paid={!!settledOn && !showDeleted}
+                  className={`group/row transition-colors duration-300 ${rowTones[urgency]}`}
+                >
+                  <td className={`${cell} w-12 px-1 text-center`}>{toggle}</td>
+                  <td className={`${cell} whitespace-nowrap tabular-nums`}>{date(row.dueOn)}</td>
+                  <td className={`${cell} min-w-64`}>{description}</td>
+                  <td className={cell}>{row.counterparty || "—"}</td>
+                  {showCostCenters && <td className={cell}>{center}</td>}
+                  <td className={cell}>{bank}</td>
+                  <td className={`${cell} whitespace-nowrap text-right font-semibold tabular-nums`}>
+                    {amount}
+                  </td>
+                  <td className={`${cell} whitespace-nowrap`}>{status}</td>
+                  <td className={`${cell} w-32`}>{actions}</td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
