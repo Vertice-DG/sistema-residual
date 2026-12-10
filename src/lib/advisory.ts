@@ -98,6 +98,9 @@ export const displayCell = (value: CellValue | undefined) => {
     ? value.slice(0, 10).split("-").reverse().join("/")
     : value;
 };
+// MTR é um código: mesmo salvo como número, aparece sem ponto de milhar.
+export const displayCode = (value: CellValue | undefined) =>
+  typeof value === "number" ? String(value) : displayCell(value);
 export const inputCell = (value: CellValue | undefined) =>
   typeof value === "number" ? String(value).replace(".", ",") : (value ?? "");
 export function parseAmount(text: string): CellValue {

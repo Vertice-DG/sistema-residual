@@ -96,3 +96,12 @@ test("CADRIs diferentes não compartilham o resumo ou o acumulado", () => {
   assert.equal(summarizeEntries([a, b], []).length, 2);
   assert.equal(previousTotal([a], "cadri-novo", b.fields, 12), 0);
 });
+
+test("MTR aparece como código, sem ponto de milhar", async () => {
+  const { displayCode } = await import(
+    `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
+  );
+  assert.equal(displayCode(260010170617), "260010170617");
+  assert.equal(displayCode("260010717139  260011057902"), "260010717139  260011057902");
+  assert.equal(displayCode(null), "—");
+});

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -36,6 +36,7 @@ import {
   FIELD_KEYS,
   FIELD_LABELS,
   displayCell,
+  displayCode,
   summarizeEntries,
   type AdvisoryEntry,
   type AdvisoryReport,
@@ -373,26 +374,16 @@ function ReportPanel({
       </div>
       {tab === "entries" && (
         <section className="space-y-4" aria-label="Lançamentos mensais">
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="grid gap-1.5 text-sm font-medium">
-              Mês do relatório
-              <select
-                aria-label="Mês do relatório"
-                value={month}
-                onChange={(e) => {
-                  setMonth(Number(e.target.value));
-                  setDeleted(false);
-                  setSearch("");
-                }}
-                className="h-10 rounded-md border bg-background px-3"
-              >
-                {MONTHS.map((m, i) => (
-                  <option key={m} value={i + 1}>
-                    {m} ({active.filter((e) => e.month === i + 1).length})
-                  </option>
-                ))}
-              </select>
-            </label>
+          <MonthBar
+            month={month}
+            counts={MONTHS.map((_, i) => active.filter((e) => e.month === i + 1).length)}
+            onChange={(m) => {
+              setMonth(m);
+              setDeleted(false);
+              setSearch("");
+            }}
+          />
+          <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-48 flex-1">
               <Input
                 aria-label="Buscar lançamento"
@@ -469,7 +460,7 @@ function ReportPanel({
                             key={k}
                             className={`max-w-60 whitespace-pre-wrap break-words px-3 py-3 ${["weight", "annual_total", "annual_limit", "balance"].includes(k) ? "text-right tabular-nums" : ""}`}
                           >
-                            {displayCell(e.fields[k])}
+                            {k === "mtr" ? displayCode(e.fields[k]) : displayCell(e.fields[k])}
                           </td>
                         ))}
                         <td className="sticky right-0 border-l bg-card px-2 py-2">
@@ -526,7 +517,7 @@ function ReportPanel({
                         {displayCell(e.fields.weight)} {e.fields.unit}
                       </span>
                     </div>
-                    <p className="mt-3 break-words text-xs">MTR: {displayCell(e.fields.mtr)}</p>
+                    <p className="mt-3 break-words text-xs">MTR: {displayCode(e.fields.mtr)}</p>
                     <div className="mt-3 flex justify-end gap-2">
                       {deleted ? (
                         <Button
@@ -631,5 +622,86 @@ function ReportPanel({
         />
       )}
     </>
+  );
+}
+// Barra de meses no lugar do seletor nativo: mostra o ano inteiro de uma vez,
+// com a quantidade de retiradas de cada mês, no mesmo estilo das abas da planilha.
+function MonthBar({
+  month,
+  counts,
+  onChange,
+}: {
+  month: number;
+  counts: number[];
+  onChange: (month: number) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = ref.current,
+      tab = bar?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!bar || !tab) return;
+    const left = tab.offsetLeft - bar.offsetLeft,
+      right = left + tab.offsetWidth;
+    if (left < bar.scrollLeft) bar.scrollLeft = left - 8;
+    else if (right > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = right - bar.clientWidth + 8;
+  }, [month]);
+  function onKey(event: KeyboardEvent<HTMLDivElement>) {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    const next = step
+      ? ((month - 1 + step + 12) % 12) + 1
+      : event.key === "Home"
+        ? 1
+        : event.key === "End"
+          ? 12
+          : 0;
+    if (!next) return;
+    event.preventDefault();
+    onChange(next);
+    ref.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next - 1]?.focus();
+  }
+  return (
+    <div
+      ref={ref}
+      role="tablist"
+      aria-label="Mês do relatório"
+      onKeyDown={onKey}
+      className="scrollbar-thin flex gap-1 overflow-x-auto rounded-xl border bg-card p-1"
+    >
+      {MONTHS.map((name, i) => {
+        const active = month === i + 1,
+          count = counts[i];
+        return (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            aria-label={`${name}: ${count} ${count === 1 ? "lançamento" : "lançamentos"}`}
+            tabIndex={active ? 0 : -1}
+            onClick={() => onChange(i + 1)}
+            className={`flex h-9 min-w-[4.25rem] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+              active
+                ? "bg-primary font-medium text-primary-foreground shadow-sm"
+                : count
+                  ? "text-foreground/80 hover:bg-muted hover:text-foreground"
+                  : "text-muted-foreground/70 hover:bg-muted"
+            }`}
+          >
+            {name.slice(0, 3)}
+            <span
+              className={`rounded-full px-1.5 text-[11px] leading-5 tabular-nums ${
+                active
+                  ? "bg-primary-foreground/20"
+                  : count
+                    ? "bg-accent text-accent-foreground"
+                    : "text-muted-foreground/60"
+              }`}
+            >
+              {count}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
