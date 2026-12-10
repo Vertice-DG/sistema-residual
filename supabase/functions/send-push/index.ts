@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js@2.120.0/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.107.0";
 import webpush from "npm:web-push@3.6.7";
-import { allowedEndpoint, authorized, deliveryOutcome, pathFor } from "./security.ts";
+import { allowedEndpoint, authorized, deliveryOutcome, pathFor, pushWindow } from "./security.ts";
 
 type Delivery = {
   id: string;
@@ -61,16 +61,17 @@ Deno.serve(async (req) => {
         status: number | null = null;
       if (allowedEndpoint(d.endpoint)) {
         try {
+          const window = pushWindow(d);
           const response = await webpush.sendNotification(
             { endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } },
             JSON.stringify({
               title: d.title.slice(0, 150),
               body: (d.body ?? "").slice(0, 500),
               url: pathFor(d),
-              tag: d.notification_id,
+              tag: window.tag,
               user_id: d.user_id,
             }),
-            { TTL: d.type === "finance_due" ? 3600 : 86400, urgency: "high", timeout: 10000 },
+            { TTL: window.ttl, urgency: "high", timeout: 10000 },
           );
           status = response.statusCode;
           outcome = "sent";

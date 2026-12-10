@@ -47,7 +47,7 @@ begin
  if not rejected then raise exception 'Inscrição anônima';end if;
  execute 'reset role';
  jobs:=public.claim_push_deliveries();
- select (x->>'id')::uuid,(x->>'token')::uuid into strict lease,claim from jsonb_array_elements(jobs) x where x->>'notification_id'=notice::text;
+ select (x->>'id')::uuid,(x->>'token')::uuid into strict lease,claim from jsonb_array_elements(jobs) x where x->>'notification_id'=notice::text and x->>'subscription_id'=sub_id::text;
  if exists(select from jsonb_array_elements(public.claim_push_deliveries()) x where x->>'id'=lease::text) then raise exception 'Reserva concorrente duplicada';end if;
  perform public.finish_push_delivery(lease,gen_random_uuid(),'sent');
  if not exists(select from public.push_deliveries where id=lease and status='sending') then raise exception 'Token de reserva não validado';end if;
@@ -59,7 +59,7 @@ begin
  if not exists(select from public.push_deliveries where id=lease and status='sent' and attempts=2) then raise exception 'Confirmação do envio falhou';end if;
  insert into public.enterprise_finance_accounts(kind,description,amount_cents,due_on) values('payable','Teste revertido de aviso financeiro',100,(now() at time zone 'America/Sao_Paulo')::date);
  generated:=public.generate_finance_due_notifications();
- if generated<1 then raise exception 'Aviso financeiro não gerado';end if;
+ if not exists(select from public.notifications where user_id=uid and type='finance_due' and metadata->>'on'=(now() at time zone 'America/Sao_Paulo')::date::text and metadata->>'kind'='payable' and metadata->>'status'='today') then raise exception 'Aviso financeiro não gerado';end if;
  if public.generate_finance_due_notifications()<>0 then raise exception 'Aviso diário duplicado';end if;
  if exists(select from public.notifications n where type='finance_due' and (not public.has_role(n.user_id,'admin') or public.has_role(n.user_id,'client'))) then raise exception 'Financeiro entregue sem permissão';end if;
  if exists(select from public.notifications where type='finance_due' and body like '%R$%') then raise exception 'Valor financeiro exposto na tela bloqueada';end if;

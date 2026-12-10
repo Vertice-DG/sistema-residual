@@ -5,15 +5,15 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Somente o projeto Residual e somente esta migration revisada. Não executa db push
+// Somente o projeto Residual e as migrations revisadas de notificações. Não executa db push
 // nem faz commits de outros arquivos que possam estar abertos no computador.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const project = "fjqexkzxvcflhvwsdzhc";
-const version = "20261210120000";
-const name = "web_push_notifications";
+const migrations = [
+  ["20261210120000", "web_push_notifications"],
+  ["20261210153000", "finance_push_reminders"],
+];
 const envFile = join(root, "supabase/.env.push");
-const migration = readFileSync(join(root, `supabase/migrations/${version}_${name}.sql`), "utf8");
-const digest = createHash("md5").update(migration).digest("hex");
 const temp = mkdtempSync(join(tmpdir(), "residual-push-activate-"));
 chmodSync(temp, 0o700);
 
@@ -97,21 +97,28 @@ try {
   console.log("1/4 · Instalando as chaves privadas no projeto Residual...");
   cli(["secrets", "set", "--env-file", envFile, `--remote=${project}`, "--yes"], true);
 
-  console.log("2/4 · Aplicando somente a migration de notificações e segurança...");
-  const history = query(
-    `select md5(array_to_string(statements,E'\\n')) digest from supabase_migrations.schema_migrations where version=${literal(version)};`,
-  );
-  if (history.length) {
-    if (history[0].digest !== digest)
-      throw Error(
-        "A migration já existe com outro conteúdo. É necessária uma revisão antes de continuar.",
-      );
-    console.log("Migration já aplicada e conferida.");
-  } else {
-    if (!/^begin;/i.test(migration.trim()) || !/commit;\s*$/i.test(migration))
-      throw Error("A migration precisa ser transacional.");
-    const record = `insert into supabase_migrations.schema_migrations(version,name,statements) values(${literal(version)},${literal(name)},array[${literal(migration)}]);`;
-    query(migration.replace(/commit;\s*$/i, () => `${record}\ncommit;`));
+  console.log("2/4 · Aplicando somente as migrations de notificações e segurança...");
+  for (const [version, name] of migrations) {
+    const migration = readFileSync(
+      join(root, `supabase/migrations/${version}_${name}.sql`),
+      "utf8",
+    );
+    const digest = createHash("md5").update(migration).digest("hex");
+    const history = query(
+      `select md5(array_to_string(statements,E'\\n')) digest from supabase_migrations.schema_migrations where version=${literal(version)};`,
+    );
+    if (history.length) {
+      if (history[0].digest !== digest)
+        throw Error(
+          "A migration já existe com outro conteúdo. É necessária uma revisão antes de continuar.",
+        );
+      console.log("Migration já aplicada e conferida.");
+    } else {
+      if (!/^begin;/i.test(migration.trim()) || !/commit;\s*$/i.test(migration))
+        throw Error("A migration precisa ser transacional.");
+      const record = `insert into supabase_migrations.schema_migrations(version,name,statements) values(${literal(version)},${literal(name)},array[${literal(migration)}]);`;
+      query(migration.replace(/commit;\s*$/i, () => `${record}\ncommit;`));
+    }
   }
 
   console.log("3/4 · Vinculando o envio interno ao Vault...");
@@ -135,7 +142,7 @@ try {
   if (!response.ok)
     throw Error(`Função publicada, mas a verificação retornou HTTP ${response.status}.`);
   console.log(
-    "Notificações ativadas no Supabase. Financeiro e documentos: diariamente às 8h de São Paulo.",
+    "Notificações ativadas. Vencidos e vencimentos de hoje: a cada 20 minutos. Resumo financeiro e documentos: às 8h de São Paulo.",
   );
   console.log(
     "O código do aplicativo deve ser publicado pelo fluxo habitual do GitHub, após revisão e testes.",

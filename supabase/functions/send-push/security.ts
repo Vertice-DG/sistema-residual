@@ -49,3 +49,28 @@ export function deliveryOutcome(status?: number) {
   if (status === 404 || status === 410) return "gone";
   return !status || status === 408 || status === 429 || status >= 500 ? "retry" : "failed";
 }
+
+// Um novo intervalo deve alertar novamente mesmo se o aviso anterior continuar
+// na tela bloqueada. Retries do mesmo intervalo conservam a mesma identificação.
+export function pushWindow(
+  n: {
+    notification_id: string;
+    type: string;
+    metadata: Record<string, unknown>;
+  },
+  now = Date.now(),
+) {
+  const window = Number(n.metadata.reminder_window);
+  if (
+    n.type === "finance_due" &&
+    n.metadata.status !== "upcoming" &&
+    Number.isSafeInteger(window) &&
+    window > 0
+  ) {
+    return {
+      tag: `${n.notification_id}:${window}`,
+      ttl: Math.max(1, Math.min(1200, Math.ceil(((window + 1) * 1200_000 - now) / 1000))),
+    };
+  }
+  return { tag: n.notification_id, ttl: n.type === "finance_due" ? 3600 : 86400 };
+}

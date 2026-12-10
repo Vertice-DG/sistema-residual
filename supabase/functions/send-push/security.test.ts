@@ -1,4 +1,4 @@
-import { authorized, allowedEndpoint, pathFor, deliveryOutcome } from "./security.ts";
+import { authorized, allowedEndpoint, pathFor, deliveryOutcome, pushWindow } from "./security.ts";
 function equal(a: unknown, b: unknown) {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw Error(`Esperado ${b}, recebido ${a}`);
 }
@@ -56,3 +56,26 @@ Deno.test("somente falhas transitórias retornam para fila", () => {
   equal(deliveryOutcome(503), "retry");
   equal(deliveryOutcome(), "retry");
 });
+
+Deno.test(
+  "lembrete alerta novamente a cada janela, mas retries não duplicam a identificação",
+  () => {
+    const n = {
+      notification_id: "notice",
+      type: "finance_due",
+      metadata: { status: "today", reminder_window: "100" },
+    };
+    equal(pushWindow(n, 100 * 1200_000), { tag: "notice:100", ttl: 1200 });
+    equal(pushWindow(n, 100 * 1200_000 + 60_000), { tag: "notice:100", ttl: 1140 });
+    equal(
+      pushWindow({ ...n, metadata: { ...n.metadata, reminder_window: "101" } }, 101 * 1200_000),
+      { tag: "notice:101", ttl: 1200 },
+    );
+    equal(pushWindow(n, 101 * 1200_000).ttl, 1);
+    equal(pushWindow({ ...n, metadata: { status: "upcoming" } }), { tag: "notice", ttl: 3600 });
+    equal(pushWindow({ ...n, type: "contract_signed", metadata: {} }), {
+      tag: "notice",
+      ttl: 86400,
+    });
+  },
+);
