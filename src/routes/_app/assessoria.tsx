@@ -11,6 +11,7 @@ import {
   Search,
   Trash2,
   Undo2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,12 @@ import {
   type ReportListItem,
 } from "@/lib/advisory";
 import { EntryEditor } from "@/components/advisory/EntryEditor";
+import {
+  matchesEntryFilter,
+  parseEntryFilter,
+  type AlertKind,
+  type EntryFilter,
+} from "@/lib/advisory-dashboard";
 import { WorkbookSource } from "@/components/advisory/WorkbookSource";
 export const Route = createFileRoute("/_app/assessoria")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -50,13 +57,14 @@ export const Route = createFileRoute("/_app/assessoria")({
       typeof search.relatorio === "string" && /^[\da-f-]{36}$/i.test(search.relatorio)
         ? search.relatorio
         : undefined,
+    ...parseEntryFilter(search),
   }),
   component: AdvisoryPage,
 });
 function AdvisoryPage() {
   const { hasPermission } = useAuth();
   const reports = useAdvisoryReports(),
-    { relatorio } = Route.useSearch(),
+    { relatorio, ...filter } = Route.useSearch(),
     navigate = Route.useNavigate(),
     [search, setSearch] = useState(""),
     [creating, setCreating] = useState(false);
@@ -119,6 +127,8 @@ function AdvisoryPage() {
           ) : detail.data && entries.data ? (
             <ReportPanel
               key={selected.id}
+              filter={filter}
+              onFilter={(next) => navigate({ search: { relatorio: selected.id, ...next } })}
               item={selected}
               report={detail.data}
               entries={entries.data}
@@ -295,20 +305,33 @@ function ReportPanel({
   item,
   report,
   entries,
+  filter,
+  onFilter,
 }: {
   item: ReportListItem;
   report: AdvisoryReport;
   entries: AdvisoryEntry[];
+  filter: EntryFilter;
+  onFilter: (next: EntryFilter) => void;
 }) {
   const [tab, setTab] = useState<"entries" | "summary" | "original">("entries"),
-    [month, setMonth] = useState(12),
     [search, setSearch] = useState(""),
     [editor, setEditor] = useState<AdvisoryEntry | "new" | null>(null),
     [deleted, setDeleted] = useState(false),
     qc = useQueryClient();
+  // Filtros vindos do painel (resíduo, destino, CADRI, alerta) valem para o ano
+  // inteiro; o mês só restringe quando também foi escolhido.
+  const today = new Date().toLocaleDateString("sv-SE"),
+    crossFilter = !!(filter.residuo || filter.destino || filter.cadri || filter.alerta),
+    month = filter.mes ?? (crossFilter ? 0 : 12),
+    matching = (e: AdvisoryEntry) =>
+      !crossFilter || matchesEntryFilter(e, report, { ...filter, mes: undefined }, today);
   const active = entries.filter((e) => !e.deleted_at),
     months = new Set(active.map((e) => e.month)),
-    inMonth = entries.filter((e) => e.month === month && !!e.deleted_at === deleted),
+    inMonth = entries.filter(
+      (e) =>
+        (!month || e.month === month) && !!e.deleted_at === deleted && (deleted || matching(e)),
+    ),
     shown = inMonth.filter((e) =>
       Object.values(e.fields)
         .join(" ")
@@ -376,9 +399,11 @@ function ReportPanel({
         <section className="space-y-4" aria-label="Lançamentos mensais">
           <MonthBar
             month={month}
-            counts={MONTHS.map((_, i) => active.filter((e) => e.month === i + 1).length)}
+            counts={MONTHS.map(
+              (_, i) => active.filter((e) => e.month === i + 1 && matching(e)).length,
+            )}
             onChange={(m) => {
-              setMonth(m);
+              onFilter({ ...filter, mes: m });
               setDeleted(false);
               setSearch("");
             }}
@@ -397,9 +422,27 @@ function ReportPanel({
               Adicionar retirada
             </Button>
           </div>
+          {crossFilter && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/25 bg-accent/40 px-3 py-2 text-sm">
+              <span className="text-muted-foreground">Filtrando por</span>
+              <strong className="min-w-0 flex-1 font-semibold">
+                {describeFilter(filter, report)}
+              </strong>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-9"
+                onClick={() => onFilter({})}
+                aria-label="Limpar filtro"
+              >
+                <X className="h-4 w-4" />
+                Limpar
+              </Button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">
-              {MONTHS[month - 1]} de {report.year}{" "}
+              {month ? MONTHS[month - 1] : "Todos os meses"} de {report.year}{" "}
               <span className="font-normal text-muted-foreground">({shown.length})</span>
             </h2>
             <Button
@@ -410,7 +453,7 @@ function ReportPanel({
             >
               {deleted
                 ? "Voltar aos lançamentos"
-                : `Excluídos (${entries.filter((e) => e.month === month && e.deleted_at).length})`}
+                : `Excluídos (${entries.filter((e) => (!month || e.month === month) && e.deleted_at).length})`}
             </Button>
           </div>
           {!shown.length ? (
@@ -677,7 +720,7 @@ function MonthBar({
             role="tab"
             aria-selected={active}
             aria-label={`${name}: ${count} ${count === 1 ? "lançamento" : "lançamentos"}`}
-            tabIndex={active ? 0 : -1}
+            tabIndex={active || (!month && i === 0) ? 0 : -1}
             onClick={() => onChange(i + 1)}
             className={`flex h-9 min-w-[4.25rem] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
               active
@@ -704,4 +747,23 @@ function MonthBar({
       })}
     </div>
   );
+}
+
+const ALERT_LABEL: Record<AlertKind, string> = {
+  "cadri-vencido": "CADRI vencido",
+  "cadri-vencendo": "CADRI vencendo",
+  limite: "limite anual acima de 80%",
+};
+function describeFilter(filter: EntryFilter, report: AdvisoryReport) {
+  const residue = filter.residuo
+    ? String(report.catalog.find((c) => c.id === filter.residuo)?.residue ?? filter.residuo)
+    : null;
+  return [
+    residue,
+    filter.destino && `destino ${filter.destino}`,
+    filter.cadri && `CADRI ${filter.cadri}`,
+    filter.alerta && ALERT_LABEL[filter.alerta],
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
