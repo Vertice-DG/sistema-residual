@@ -13,6 +13,7 @@ const migrations = [
   ["20261210120000", "web_push_notifications"],
   ["20261210153000", "finance_push_reminders"],
   ["20261210170000", "proposal_accepted_push"],
+  ["20261210180000", "finance_push_copy"],
 ];
 const envFile = join(root, "supabase/.env.push");
 const temp = mkdtempSync(join(tmpdir(), "residual-push-activate-"));
