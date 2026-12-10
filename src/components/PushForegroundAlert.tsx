@@ -2,42 +2,26 @@ import { useEffect } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { readOpenRequest, readPushMessage, tappedNotification } from "@/lib/push-message";
-import { addTrace, swapShownNotifications, takeOpenRequest } from "@/lib/web-push";
+import { swapShownNotifications, takeOpenRequest } from "@/lib/web-push";
 
 // Liga as notificações do celular à tela do sistema, no iPhone e no Android:
 // - com o sistema aberto, mostra o aviso em destaque (o celular pode não mostrar o banner);
-// - ao tocar numa notificação, leva para a aba que notificou, mesmo quando o
-//   iPhone abre o sistema pela página inicial em vez do destino pedido.
+// - ao tocar numa notificação, leva para a aba que notificou. No Android o toque chega
+//   pelo service worker; no iPhone não chega, e o sistema descobre a notificação tocada
+//   vendo qual saiu da central de notificações.
 export function PushForegroundAlert() {
   const router = useRouter();
   useEffect(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
     const here = () => window.location.pathname + window.location.search + window.location.hash;
     const go = (path: string | null) => {
-      if (!path) return;
-      if (path === here()) {
-        void addTrace("Já estava na aba certa", path);
-        return;
-      }
-      router.history.push(path);
-      void addTrace("Mudou para a aba da notificação", path);
+      if (path && path !== here()) router.history.push(path);
     };
     let lastCheck = 0;
     const consumePending = async () => {
       if (document.visibilityState !== "visible" || Date.now() - lastCheck < 1500) return;
       lastCheck = Date.now();
-      const raw = (await takeOpenRequest()) as { url?: string; at?: number } | null;
-      const path = readOpenRequest(raw, Date.now(), window.location.origin);
-      // Diagnóstico temporário: o que o sistema encontrou ao aparecer na tela.
-      void addTrace(
-        "Sistema apareceu na tela",
-        `em ${here()} · ` +
-          (!raw
-            ? "nenhum pedido de aba"
-            : path
-              ? `pedido de ${path}`
-              : `pedido descartado (${Math.round((Date.now() - Number(raw.at)) / 1000)}s)`),
-      );
+      const path = readOpenRequest(await takeOpenRequest(), Date.now(), window.location.origin);
       go(path);
       // A lista da central é sempre atualizada; só decide a aba se não havia pedido.
       await openTapped(!path);
@@ -56,12 +40,6 @@ export function PushForegroundAlert() {
         before,
         current.map((n) => n.tag),
       );
-      // Diagnóstico temporário: o que havia e o que há na central de notificações.
-      void addTrace(
-        "Central de notificações conferida",
-        `${before?.length ?? 0} antes, ${current.length} agora` +
-          (tapped ? ` · saiu: ${tapped.url}` : " · nenhuma saiu"),
-      );
       if (tapped && navigate)
         go(
           readOpenRequest(
@@ -73,7 +51,6 @@ export function PushForegroundAlert() {
     };
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type === "residual-open") {
-        void addTrace("Sistema recebeu o toque direto", String(event.data.url ?? ""));
         void takeOpenRequest();
         go(readOpenRequest(event.data, Date.now(), window.location.origin));
         return;
