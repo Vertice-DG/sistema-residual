@@ -23,6 +23,12 @@ import {
   type DueAlertFocus,
 } from "@/lib/finance-alerts";
 import { MONTHS } from "@/lib/advisory";
+import { useQuery } from "@tanstack/react-query";
+import { table } from "@/lib/company";
+import { displayStatus, shortDate, useProposals } from "@/lib/proposals";
+import { filterCustomerMode, matchesCustomerMode } from "@/lib/test-customers";
+import { todaySaoPaulo } from "@/components/contracts/contract-status";
+import { summarizeCommercial, type CommercialContract } from "@/lib/commercial-summary";
 import {
   buildDashboard,
   LIMIT_WARNING,
@@ -116,6 +122,7 @@ function RowLink({
 function Painel() {
   const { profile, user, hasPermission, isClient, loading } = useAuth();
   const showFinance = !!user && !isClient && hasPermission("finance");
+  const showCommercial = !!user && !isClient && hasPermission("proposals");
   const [allLimits, setAllLimits] = useState(false);
   const { cliente } = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -205,6 +212,7 @@ function Painel() {
         </div>
       ) : !clients.length ? (
         <div className="space-y-6">
+          {showCommercial && <CommercialBlock userId={user!.id} />}
           {showFinance && <FinanceBlocks userId={user!.id} />}
           <div className="rounded-2xl border border-dashed bg-card px-5 py-10 text-center">
             <p className="font-medium">Nenhuma assessoria cadastrada</p>
@@ -265,6 +273,7 @@ function Painel() {
               </div>
             </Section>
 
+            {showCommercial && <CommercialBlock userId={user!.id} />}
             {showFinance && <FinanceBlocks userId={user!.id} />}
 
             <Section title={`Destinado em ${year}`}>
@@ -605,5 +614,126 @@ function FinanceBlocks({ userId }: { userId: string }) {
         </div>
       </Section>
     </>
+  );
+}
+
+const ROW =
+  "group flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/40 active:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+
+// Comercial no painel: propostas sem resposta e contratos fechados (as duas
+// assinaturas) no mês corrente. Cada linha abre a tela já filtrada.
+function CommercialBlock({ userId }: { userId: string }) {
+  const mode = useDataSource()?.mode ?? "real";
+  const proposals = useProposals();
+  const contracts = useQuery({
+    queryKey: ["contract-register", userId, mode, "painel"],
+    refetchInterval: 60000,
+    queryFn: async () => {
+      const { data, error } = await filterCustomerMode(
+        table("contract_register").select(
+          "proposal_id,client_name,customer_signed_on,residual_signed_on",
+        ),
+        mode,
+      );
+      if (error) throw new Error(error.message);
+      return data as CommercialContract[];
+    },
+  });
+  const [allClosed, setAllClosed] = useState(false);
+  const today = todaySaoPaulo();
+  const summary = useMemo(
+    () =>
+      summarizeCommercial(
+        (proposals.data ?? [])
+          .filter((p) => matchesCustomerMode(p.client_name, mode))
+          .map(displayStatus),
+        contracts.data ?? [],
+        today,
+      ),
+    [proposals.data, contracts.data, mode, today],
+  );
+  const monthName = MONTHS[Number(today.slice(5, 7)) - 1]?.toLocaleLowerCase("pt-BR");
+  const closed = summary.closedThisMonth;
+  const loading = proposals.isLoading || contracts.isLoading;
+  const error = proposals.error || contracts.error;
+
+  return (
+    <Section title="Comercial">
+      <div className="divide-y overflow-hidden rounded-2xl border bg-card">
+        {error ? (
+          <p role="alert" className="px-4 py-4 text-sm text-destructive">
+            Não foi possível carregar.
+          </p>
+        ) : loading ? (
+          <div className="h-32 animate-pulse bg-muted/50" aria-busy="true" />
+        ) : (
+          <>
+            <Link
+              to="/propostas"
+              search={{ situacao: "enviada" }}
+              aria-label={`Propostas aguardando aprovação: ${summary.awaiting}`}
+              className={ROW}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">Propostas aguardando aprovação</span>
+                <span className="block text-xs text-muted-foreground">
+                  {summary.awaitingExpired
+                    ? `${summary.awaitingExpired} com validade vencida`
+                    : "Enviadas, sem resposta do cliente"}
+                </span>
+              </span>
+              <span
+                className={`shrink-0 text-2xl font-semibold tabular-nums ${summary.awaiting ? "text-sky-600 dark:text-sky-300" : "text-muted-foreground"}`}
+              >
+                {summary.awaiting}
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+            </Link>
+            <Link
+              to="/contratos"
+              aria-label={`Contratos fechados em ${monthName}: ${closed.length}`}
+              className={ROW}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">Contratos fechados em {monthName}</span>
+                <span className="block text-xs text-muted-foreground">
+                  Assinados pelo cliente e pela Residual
+                </span>
+              </span>
+              <span
+                className={`shrink-0 text-2xl font-semibold tabular-nums ${closed.length ? "text-primary" : "text-muted-foreground"}`}
+              >
+                {closed.length}
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+            </Link>
+            {(allClosed ? closed : closed.slice(0, 5)).map((c) => (
+              <Link
+                key={c.proposalId}
+                to="/contratos"
+                search={{ busca: c.client }}
+                aria-label={`${c.client}, contrato fechado em ${shortDate(c.closedOn)}`}
+                className={`${ROW} min-h-12 pl-8`}
+              >
+                <span className="min-w-0 flex-1 truncate text-sm">{c.client}</span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                  {shortDate(c.closedOn)}
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            ))}
+            {closed.length > 5 && (
+              <button
+                type="button"
+                onClick={() => setAllClosed((v) => !v)}
+                className="flex min-h-12 w-full items-center justify-center px-4 text-sm font-medium text-primary hover:bg-accent/40"
+              >
+                {allClosed ? "Mostrar só os 5 mais recentes" : `Ver todos os ${closed.length}`}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </Section>
   );
 }

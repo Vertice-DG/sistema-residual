@@ -26,7 +26,14 @@ import {
 import { proposalCode, shortDate } from "@/lib/proposals";
 import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/_app/contratos")({ component: Contracts });
+export const Route = createFileRoute("/_app/contratos")({
+  // ?busca=<cliente> abre a lista já pesquisada (atalho do painel).
+  validateSearch: (search: Record<string, unknown>): { busca?: string } =>
+    typeof search.busca === "string" && search.busca.trim()
+      ? { busca: search.busca.slice(0, 120) }
+      : {},
+  component: Contracts,
+});
 
 type Filter = "todos" | "propostas" | "entrega" | ContractStatus;
 type QueueItem = {
@@ -81,7 +88,7 @@ function Contracts() {
 
   const [filter, setFilter] = useState<Filter>("todos"),
     [page, setPage] = useState(0),
-    [search, setSearch] = useState(""),
+    [search, setSearch] = useState(Route.useSearch().busca ?? ""),
     [selected, setSelected] = useState<string | null>(null);
   const [previousMode, setPreviousMode] = useState(mode);
   if (previousMode !== mode) {

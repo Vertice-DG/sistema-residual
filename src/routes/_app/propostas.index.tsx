@@ -32,7 +32,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-export const Route = createFileRoute("/_app/propostas/")({ component: ProposalsPage });
+export const Route = createFileRoute("/_app/propostas/")({
+  // ?situacao=enviada abre a lista já filtrada (atalho do painel).
+  validateSearch: (search: Record<string, unknown>): { situacao?: View } =>
+    VIEWS.some((v) => v.id === search.situacao) ? { situacao: search.situacao as View } : {},
+  component: ProposalsPage,
+});
 
 type View = "all" | ProposalStatus | "vencida";
 const VIEWS: { id: View; label: string }[] = [
@@ -51,7 +56,8 @@ function ProposalsPage() {
   const mode=useDataSource()?.mode ?? "real";
   const query = useProposals();
   const { previewPdf, sharePdf, pdfBusy, pdfDialog } = useProposalPdf();
-  const [view, setView] = useState<View>("all");
+  const { situacao } = Route.useSearch();
+  const [view, setView] = useState<View>(situacao ?? "all");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<{ p: Proposal; s: ProposalStatus } | null>(null);
   const proposals = useMemo(() => (query.data ?? []).filter(p=>matchesCustomerMode(p.client_name,mode)), [query.data, mode]);
