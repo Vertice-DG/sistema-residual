@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -21,8 +21,13 @@ import {
   type Customer,
   type CompanyDetails,
 } from "@/lib/commercial-clients";
-export const Route = createFileRoute("/_app/clientes")({ component: Clients });
+export const Route = createFileRoute("/_app/clientes")({
+  validateSearch: (search: Record<string, unknown>) => ({ cliente: typeof search.cliente === "string" && /^[\da-f-]{36}$/i.test(search.cliente) ? search.cliente : undefined }),
+  component: Clients,
+});
 function Clients() {
+  const { cliente } = Route.useSearch();
+  const openedClient = useRef<string | undefined>(undefined);
   const list = useCommercialClients(),
     qc = useQueryClient(),
     [search, setSearch] = useState(""),
@@ -36,6 +41,13 @@ function Clients() {
     setAddress("");
     setPendingFile(null);
   };
+  useEffect(() => {
+    const customer = list.data?.find(c => c.id === cliente);
+    if (customer && openedClient.current !== cliente) {
+      openedClient.current = cliente;
+      start(customer);
+    }
+  }, [cliente, list.data]);
   const save = useMutation({
     mutationFn: () =>
       commercialRpc<string>("save_commercial_customer", {

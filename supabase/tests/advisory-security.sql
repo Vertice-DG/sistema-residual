@@ -1,0 +1,44 @@
+-- Executar dentro de BEGIN / ROLLBACK. Nenhum cliente de teste fica persistido.
+do $$
+declare master uuid; customer uuid; report uuid; other_report uuid; target uuid:=gen_random_uuid(); saved public.advisory_entries; rejected boolean; fields jsonb;
+begin
+ select id into strict master from auth.users where lower(email)='residual@master.com';
+ insert into public.clients(name) values('Teste transacional de Assessoria') returning id into customer;
+ perform set_config('request.jwt.claim.sub',master::text,true);execute 'set local role authenticated';
+ report:=public.create_advisory_report(customer,2026);
+ if public.create_advisory_report(customer,2026)<>report then raise exception 'Relatório duplicado';end if;
+ other_report:=public.create_advisory_report(customer,2027);
+ fields:='{"date":"01 a 31/12/2026","cadri":"00001","cadri_expiry":null,"generator":"Cliente de teste","mtr":"001  002\n003","certificate":null,"residue":"Madeira","destination":"Destino","weight":0,"unit":"kg","annual_total":0,"annual_limit":100,"balance":100}'::jsonb;
+ saved:=public.save_advisory_entry(report,target,0,12,fields,null);
+ if saved.fields->>'mtr' is distinct from fields->>'mtr' or saved.revision<>1 then raise exception 'Dados alterados na gravação';end if;
+ saved:=public.save_advisory_entry(report,target,0,12,fields,null);
+ if (select count(*) from public.advisory_entries where id=target)<>1 then raise exception 'Retry duplicou lançamento';end if;
+ rejected:=false;begin perform public.save_advisory_entry(other_report,target,1,12,fields,null);exception when raise_exception then rejected:=true;end;
+ if not rejected then raise exception 'Lançamento transferido indevidamente';end if;
+ rejected:=false;begin perform public.save_advisory_entry(report,target,1,12,fields||'{"created_by":"invalido"}',null);exception when raise_exception then rejected:=true;end;
+ if not rejected then raise exception 'Mass assignment permitido';end if;
+ saved:=public.save_advisory_entry(report,target,1,12,fields||'{"weight":5}',null);
+ rejected:=false;begin perform public.save_advisory_entry(report,target,1,12,fields,null);exception when raise_exception then rejected:=true;end;
+ if not rejected then raise exception 'Edição antiga sobrescreveu dados';end if;
+ rejected:=false;begin update public.advisory_entries set imported_fields='{}' where id=target;exception when insufficient_privilege then rejected:=true;end;
+ if not rejected then raise exception 'Original editável diretamente';end if;
+ perform public.set_advisory_entry_deleted(target,2,true);
+ if not exists(select from public.advisory_entries where id=target and deleted_at is not null) then raise exception 'Exclusão não preservou registro';end if;
+ perform public.set_advisory_entry_deleted(target,3,false);
+ if not exists(select from public.advisory_entries where id=target and deleted_at is null and revision=4) then raise exception 'Restauração falhou';end if;
+ if (select count(*) from public.advisory_entry_history where entry_id=target)<>4 then raise exception 'Histórico incompleto';end if;
+ execute 'reset role';
+ perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);execute 'set local role authenticated';
+ if exists(select from public.advisory_reports) or exists(select from public.advisory_entries) or exists(select from public.advisory_entry_history) then raise exception 'Dados expostos sem permissão';end if;
+ rejected:=false;begin perform public.save_advisory_entry(report,target,4,12,fields,null);exception when insufficient_privilege then rejected:=true;end;
+ if not rejected then raise exception 'Gravação sem permissão';end if;
+ execute 'reset role';
+ insert into public.user_roles(user_id,role) values(master,'client');
+ perform set_config('request.jwt.claim.sub',master::text,true);execute 'set local role authenticated';
+ if exists(select from public.advisory_reports) or exists(select from public.advisory_report_list) then raise exception 'Perfil cliente acessou assessoria interna';end if;
+ execute 'reset role';execute 'set local role anon';
+ rejected:=false;begin perform public.create_advisory_report(customer,2026);exception when insufficient_privilege then rejected:=true;end;
+ if not rejected then raise exception 'Criação anônima permitida';end if;
+ execute 'reset role';
+end $$;
+select 'Assessoria: gravação, idempotência, conflito, histórico, restauração e permissões OK (rollback)' result;

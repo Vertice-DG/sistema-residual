@@ -90,6 +90,7 @@ const warehouseNav = {
   icon: Warehouse,
   permission: "warehouse",
 };
+const advisoryNav = { to: "/assessoria", label: "Assessoria", icon: ClipboardCheck, permission: "advisory" };
 const allNav: readonly NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "dashboard" },
   { to: "/tasks", label: "Gestão de Projetos", icon: ListChecks, permission: "tasks" },
@@ -100,6 +101,7 @@ const allNav: readonly NavItem[] = [
     permission: "billing",
     tab: "faturamento2",
   },
+  advisoryNav,
   operationsNav,
   warehouseNav,
   { to: "/clients", label: "Clientes", icon: Building2, permission: "clients" },
@@ -148,6 +150,7 @@ export function AppShell({
                 icon: FileSignature,
                 permission: "proposals",
               },
+              advisoryNav,
               operationsNav,
               {
                 to: DUMPSTERS_PATH,

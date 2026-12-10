@@ -15,6 +15,7 @@ import { Route as AssinarRouteImport } from './routes/assinar'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes/[.]well-known.oauth-protected-resource'
 import { Route as AppArmazemRouteImport } from './routes/_app/armazem'
+import { Route as AppAssessoriaRouteImport } from './routes/_app/assessoria'
 import { Route as AppBancosRouteImport } from './routes/_app/bancos'
 import { Route as AppCalendarioRouteImport } from './routes/_app/calendario'
 import { Route as AppCartoesRouteImport } from './routes/_app/cartoes'
@@ -106,6 +107,11 @@ const DotwellKnownOauthProtectedResourceRoute =
 const AppArmazemRoute = AppArmazemRouteImport.update({
   id: '/armazem',
   path: '/armazem',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAssessoriaRoute = AppAssessoriaRouteImport.update({
+  id: '/assessoria',
+  path: '/assessoria',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBancosRoute = AppBancosRouteImport.update({
@@ -428,6 +434,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRouteWithChildren
   '/armazem': typeof AppArmazemRoute
+  '/assessoria': typeof AppAssessoriaRoute
   '/bancos': typeof AppBancosRoute
   '/calendario': typeof AppCalendarioRoute
   '/cartoes': typeof AppCartoesRoute
@@ -497,6 +504,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRouteWithChildren
   '/armazem': typeof AppArmazemRoute
+  '/assessoria': typeof AppAssessoriaRoute
   '/bancos': typeof AppBancosRoute
   '/calendario': typeof AppCalendarioRoute
   '/cartoes': typeof AppCartoesRoute
@@ -566,6 +574,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRouteWithChildren
   '/_app/armazem': typeof AppArmazemRoute
+  '/_app/assessoria': typeof AppAssessoriaRoute
   '/_app/bancos': typeof AppBancosRoute
   '/_app/calendario': typeof AppCalendarioRoute
   '/_app/cartoes': typeof AppCartoesRoute
@@ -637,6 +646,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/.well-known/oauth-protected-resource'
     | '/armazem'
+    | '/assessoria'
     | '/bancos'
     | '/calendario'
     | '/cartoes'
@@ -706,6 +716,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/.well-known/oauth-protected-resource'
     | '/armazem'
+    | '/assessoria'
     | '/bancos'
     | '/calendario'
     | '/cartoes'
@@ -774,6 +785,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/.well-known/oauth-protected-resource'
     | '/_app/armazem'
+    | '/_app/assessoria'
     | '/_app/bancos'
     | '/_app/calendario'
     | '/_app/cartoes'
@@ -889,6 +901,13 @@ declare module '@tanstack/react-router' {
       path: '/armazem'
       fullPath: '/armazem'
       preLoaderRoute: typeof AppArmazemRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/assessoria': {
+      id: '/_app/assessoria'
+      path: '/assessoria'
+      fullPath: '/assessoria'
+      preLoaderRoute: typeof AppAssessoriaRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/bancos': {
@@ -1395,6 +1414,7 @@ const AppTasksRouteWithChildren = AppTasksRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppArmazemRoute: typeof AppArmazemRoute
+  AppAssessoriaRoute: typeof AppAssessoriaRoute
   AppBancosRoute: typeof AppBancosRoute
   AppCalendarioRoute: typeof AppCalendarioRoute
   AppCartoesRoute: typeof AppCartoesRoute
@@ -1441,6 +1461,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppArmazemRoute: AppArmazemRoute,
+  AppAssessoriaRoute: AppAssessoriaRoute,
   AppBancosRoute: AppBancosRoute,
   AppCalendarioRoute: AppCalendarioRoute,
   AppCartoesRoute: AppCartoesRoute,

@@ -75,6 +75,8 @@ function AppLayout() {
   }
   if (pathname === "/clientes" && (isClient || !hasPermission("clients")))
     return <Navigate to={DOCUMENTS_PATH} replace />;
+  if (pathname === "/assessoria" && (isClient || !hasPermission("advisory")))
+    return <Navigate to={DOCUMENTS_PATH} replace />;
   if (pathname === "/financeiro-propostas" && (isClient || !hasPermission("finance")))
     return <Navigate to={DOCUMENTS_PATH} replace />;
   if (pathname === OPERATIONS_PATH && (isClient || !hasPermission("operations")))

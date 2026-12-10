@@ -22,6 +22,7 @@ export const WAREHOUSE_PATH = "/armazem" as const;
 export const isAllowedInternalPath = (pathname: string) =>
   pathname === "/contratos-ativos" ||
   pathname === "/contratos" ||
+  pathname === "/assessoria" ||
   pathname === "/clientes" ||
   pathname === "/financeiro-propostas" ||
   pathname === "/contas-a-pagar" ||

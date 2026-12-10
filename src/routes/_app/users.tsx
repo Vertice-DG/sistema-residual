@@ -28,6 +28,7 @@ const ACCESS_OPTIONS = [
   ["reports", "Relatórios"],
   ["documents", "Documentos"],
   ["proposals", "Propostas"],
+  ["advisory", "Assessoria"],
   ["operations", "Operacional"],
   ["warehouse", "Armazém"],
   ["dumpsters", "Cadastro de Equipamentos"],

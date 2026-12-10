@@ -5,6 +5,7 @@ import { RevenueReview } from "@/components/receitas/RevenueReview";
 
 export const reviewTabs = new Map([
   ["/contratos", "Contratos"],
+  ["/assessoria", "Assessoria"],
   ["/clientes", "Clientes"],
   ["/operacional", "Operacional"],
   ["/propostas", "Proposta"],
@@ -18,6 +19,7 @@ export function DataSourceView({ tab, children }: { tab?: string; children: Reac
   const { mode, change } = source;
   const shared =
     tab === "Contratos" ||
+    tab === "Assessoria" ||
     tab === "Operacional" ||
     tab === "Clientes" ||
     tab === "Receitas" ||

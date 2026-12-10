@@ -37,6 +37,8 @@ jobs:
         run: npm run typecheck
       - name: Verificar autenticação e gestão de acessos
         run: node --test tests/client-portal-session.test.mjs tests/client-portal-rules.test.mjs
+      - name: Verificar controles de resíduos da assessoria
+        run: node --test tests/advisory.test.mjs
       - name: Compilar aplicativo estático
         run: npm run build:cloudflare
       - name: Publicar na conta definitiva
