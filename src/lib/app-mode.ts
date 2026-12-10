@@ -18,10 +18,13 @@ export const PROPOSALS_PATH = "/propostas" as const;
 export const DUMPSTERS_PATH = "/equipamentos" as const;
 export const OPERATIONS_PATH = "/operacional" as const;
 export const WAREHOUSE_PATH = "/armazem" as const;
+/** Painel da assessoria: tela inicial da equipe com acesso à Assessoria. */
+export const PAINEL_PATH = "/painel" as const;
 /** Áreas internas abertas enquanto DOCUMENTS_ONLY estiver ativo. */
 export const isAllowedInternalPath = (pathname: string) =>
   pathname === "/contratos-ativos" ||
   pathname === "/contratos" ||
+  pathname === PAINEL_PATH ||
   pathname === "/assessoria" ||
   pathname === "/clientes" ||
   pathname === "/financeiro-propostas" ||
@@ -35,4 +38,5 @@ export const isAllowedInternalPath = (pathname: string) =>
   pathname.startsWith(`${PROPOSALS_PATH}/`);
 
 /** Tela inicial depois do login. */
-export const HOME_PATH = DOCUMENTS_ONLY ? DOCUMENTS_PATH : ("/dashboard" as const);
+// Quem não tem acesso à Assessoria é levado do painel para Documentos.
+export const HOME_PATH = DOCUMENTS_ONLY ? PAINEL_PATH : ("/dashboard" as const);

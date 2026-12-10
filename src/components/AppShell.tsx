@@ -13,6 +13,7 @@ import {
   DUMPSTERS_PATH,
   WAREHOUSE_PATH,
   OPERATIONS_PATH,
+  PAINEL_PATH,
 } from "@/lib/app-mode";
 import { Bot, Container, FileSignature, ClipboardList, Warehouse } from "lucide-react";
 import { Link, useRouterState } from "@tanstack/react-router";
@@ -90,7 +91,12 @@ const warehouseNav = {
   icon: Warehouse,
   permission: "warehouse",
 };
-const advisoryNav = { to: "/assessoria", label: "Assessoria", icon: ClipboardCheck, permission: "advisory" };
+const advisoryNav = {
+  to: "/assessoria",
+  label: "Assessoria",
+  icon: ClipboardCheck,
+  permission: "advisory",
+};
 const allNav: readonly NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "dashboard" },
   { to: "/tasks", label: "Gestão de Projetos", icon: ListChecks, permission: "tasks" },
@@ -135,9 +141,13 @@ export function AppShell({
     // Administradores também precisam gerenciar logins e senhas neste modo.
     if (DOCUMENTS_ONLY)
       return isClient
-        ? [...allNav.filter((item) => item.to === CLIENT_DOCUMENTS_PATH), { to: "/portal/financeiro", label: "Financeiro", icon: Wallet } as NavItem]
+        ? [
+            ...allNav.filter((item) => item.to === CLIENT_DOCUMENTS_PATH),
+            { to: "/portal/financeiro", label: "Financeiro", icon: Wallet } as NavItem,
+          ]
         : (
             [
+              { to: PAINEL_PATH, label: "Painel", icon: LayoutDashboard, permission: "advisory" },
               {
                 to: PROPOSALS_PATH,
                 label: "Propostas",

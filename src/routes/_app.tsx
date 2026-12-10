@@ -16,6 +16,7 @@ import {
   DUMPSTERS_PATH,
   WAREHOUSE_PATH,
   OPERATIONS_PATH,
+  PAINEL_PATH,
   isAllowedInternalPath,
 } from "@/lib/app-mode";
 
@@ -75,7 +76,10 @@ function AppLayout() {
   }
   if (pathname === "/clientes" && (isClient || !hasPermission("clients")))
     return <Navigate to={DOCUMENTS_PATH} replace />;
-  if (pathname === "/assessoria" && (isClient || !hasPermission("advisory")))
+  if (
+    (pathname === "/assessoria" || pathname === PAINEL_PATH) &&
+    (isClient || !hasPermission("advisory"))
+  )
     return <Navigate to={DOCUMENTS_PATH} replace />;
   if (pathname === "/financeiro-propostas" && (isClient || !hasPermission("finance")))
     return <Navigate to={DOCUMENTS_PATH} replace />;
@@ -135,17 +139,26 @@ function AppLayout() {
         <ClientImpersonationBanner />
       </>
     );
-  const reviewTab = pathname.startsWith("/propostas/") ? "Detalhe da proposta" : reviewTabs.get(pathname);
-  const canSelectSource = !isClient && session?.user.id === user.id && profile?.id === user.id &&
+  const reviewTab = pathname.startsWith("/propostas/")
+    ? "Detalhe da proposta"
+    : reviewTabs.get(pathname);
+  const canSelectSource =
+    !isClient &&
+    session?.user.id === user.id &&
+    profile?.id === user.id &&
     profile.email?.trim().toLowerCase() === "residual@master.com";
   const workspace = (
     <AppShell showClientIso={isClient && Boolean(clientIsoId)}>
       <FinanceAlertsPopup />
-      <DataSourceView tab={reviewTab}><Outlet /></DataSourceView>
+      <DataSourceView tab={reviewTab}>
+        <Outlet />
+      </DataSourceView>
       <ClientImpersonationBanner />
     </AppShell>
   );
   return canSelectSource && !pathname.startsWith("/portal/") ? (
     <DataSourceProvider key={user.id}>{workspace}</DataSourceProvider>
-  ) : workspace;
+  ) : (
+    workspace
+  );
 }
