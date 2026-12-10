@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { payableAttachmentBucket, uploadPayableAttachments } from "@/lib/payable-attachments";
+import { canPreviewInline, usePdfPreview } from "@/components/PdfPreviewDialog";
 
 export function PayableAttachments({
   accountId,
@@ -24,6 +25,8 @@ export function PayableAttachments({
   const [files, setFiles] = useState(initialFiles);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
+  const { openPdfPreview, pdfPreviewDialog } = usePdfPreview();
   const attachments = useQuery({
     queryKey: ["payable-attachments", accountId],
     queryFn: async () => {
@@ -74,6 +77,21 @@ export function PayableAttachments({
     }
   }
 
+  // Abre o boleto ou a nota dentro do sistema, sem baixar. O link vale 10 minutos,
+  // tempo para conferir e, se quiser, baixar pelo próprio visualizador.
+  async function view(path: string, name: string) {
+    setOpening(path);
+    try {
+      const { data, error } = await payableAttachmentBucket().createSignedUrl(path, 600);
+      if (error) throw error;
+      openPdfPreview({ title: name, subtitle: description, fileName: name, url: data.signedUrl });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível abrir o anexo.");
+    } finally {
+      setOpening(null);
+    }
+  }
+
   async function remove(path: string) {
     setBusy(true);
     try {
@@ -110,7 +128,26 @@ export function PayableAttachments({
           <ul className="divide-y rounded-md border">
             {attachments.data.map(({ path, name }) => (
               <li key={path} className="flex flex-wrap items-center gap-2 p-2">
-                <span className="min-w-0 flex-1 break-all text-sm">{name}</span>
+                {canPreviewInline(name) ? (
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 break-all text-left text-sm font-medium text-primary underline-offset-4 hover:underline"
+                    onClick={() => void view(path, name)}
+                  >
+                    {name}
+                  </button>
+                ) : (
+                  <span className="min-w-0 flex-1 break-all text-sm">{name}</span>
+                )}
+                {canPreviewInline(name) && (
+                  <Button
+                    size="sm"
+                    disabled={opening === path}
+                    onClick={() => void view(path, name)}
+                  >
+                    {opening === path ? "Abrindo…" : "Ver"}
+                  </Button>
+                )}
                 <Button size="sm" variant="outline" onClick={() => void download(path, name)}>
                   Baixar
                 </Button>
@@ -181,6 +218,7 @@ export function PayableAttachments({
             </Button>
           </div>
         )}
+        {pdfPreviewDialog}
       </DialogContent>
     </Dialog>
   );
