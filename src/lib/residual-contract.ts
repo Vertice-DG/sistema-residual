@@ -24,7 +24,18 @@ import {
 export function contractDraft(p: Proposal, address: string) {
   const waste = isWaste(p.template) ? (p.content as WasteContent) : null;
   const consulting = !waste ? (p.content as ConsultingContent) : null;
-  const freightText = (items: PriceItem[] = []) => items.map(i => [i.description, i.price == null ? "A combinar" : money(i.price) + " / " + i.unit, i.minimum && "Faturamento mínimo: " + i.minimum].filter(Boolean).join(" · ")).join("\n");
+  const freightText = (items: PriceItem[] = []) =>
+    items
+      .map((i) =>
+        [
+          i.description,
+          i.price == null ? "A combinar" : money(i.price) + " / " + i.unit,
+          i.minimum && "Faturamento mínimo: " + i.minimum,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      )
+      .join("\n");
   const prices = waste
     ? (waste.charge_mode === "standby" ? [] : waste.groups)
         .map((g) =>
@@ -33,14 +44,15 @@ export function contractDraft(p: Proposal, address: string) {
             ...priceSets(g.items).flatMap((items, index, sets) => [
               ...(sets.length > 1 ? [`Conjunto ${index + 1}`] : []),
               ...items.map((i) =>
-              [
-                i.description,
-                i.freightIncluded && "Frete incluso",
-                i.price == null ? "A combinar" : money(i.price) + " / " + i.unit,
-                i.minimum && "Faturamento mínimo: " + i.minimum,
-              ]
-                .filter(Boolean)
-                .join(" · ")),
+                [
+                  i.description,
+                  i.freightIncluded && "Frete incluso",
+                  i.price == null ? "A combinar" : money(i.price) + " / " + i.unit,
+                  i.minimum && "Faturamento mínimo: " + i.minimum,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              ),
             ]),
           ].join("\n"),
         )
@@ -78,15 +90,35 @@ export function contractDraft(p: Proposal, address: string) {
         ]
           .filter(Boolean)
           .join("\n\n"),
-    PREÇOS: [prices, ((waste?.charge_mode === "standby" ? waste.freights : consulting?.freights)?.length) ? "Fretes\n" + freightText(waste?.charge_mode === "standby" ? waste.freights : consulting?.freights) : ""].filter(Boolean).join("\n\n"),
+    PREÇOS: [
+      prices,
+      (waste?.charge_mode === "standby" ? waste.freights : consulting?.freights)?.length
+        ? "Fretes\n" +
+          freightText(waste?.charge_mode === "standby" ? waste.freights : consulting?.freights)
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
     PAGAMENTO: terms,
   };
-  if (waste?.destination_package) vars.PREÇOS = "Pacote de destinação e frete inclusos por cidade\n\n" + prices;
+  if (waste?.destination_package)
+    vars.PREÇOS = "Pacote de destinação e frete inclusos por cidade\n\n" + prices;
   let body = template;
-  if (waste && standbyClause(waste)) vars.PREÇOS = [vars.PREÇOS, standbyClause(waste)].filter(Boolean).join("\n\n");
+  if (waste && standbyClause(waste))
+    vars.PREÇOS = [vars.PREÇOS, standbyClause(waste)].filter(Boolean).join("\n\n");
   if (waste?.charge_mode === "standby") {
-    vars.ESCOPO = [standbyTitle, p.service_address || waste.site, waste.equipment, waste.operational_resources].filter(Boolean).join("\n\n");
-    body = body.replace(/CLÁUSULA PRIMEIRA .*?II - DO PRAZO/s, "CLÁUSULA PRIMEIRA – O objeto deste contrato é exclusivamente a disponibilização da carreta por diária de permanência sem movimentação. As condições específicas de coleta, transporte e destinação de resíduos aplicam-se apenas se esses serviços forem contratados separadamente.\n\nOs serviços contratados seguem a proposta {{PROPOSTA}}: {{ESCOPO}}.\n\nII - DO PRAZO");
+    vars.ESCOPO = [
+      standbyTitle,
+      p.service_address || waste.site,
+      waste.equipment,
+      waste.operational_resources,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    body = body.replace(
+      /CLÁUSULA PRIMEIRA .*?II - DO PRAZO/s,
+      "CLÁUSULA PRIMEIRA – O objeto deste contrato é exclusivamente a disponibilização da carreta por diária de permanência sem movimentação. As condições específicas de coleta, transporte e destinação de resíduos aplicam-se apenas se esses serviços forem contratados separadamente.\n\nOs serviços contratados seguem a proposta {{PROPOSTA}}: {{ESCOPO}}.\n\nII - DO PRAZO",
+    );
   }
   if (consulting)
     body = body
@@ -109,6 +141,8 @@ export function contractDraft(p: Proposal, address: string) {
   );
 }
 export type SignatureReceipt = {
+  document_sha256?: string | null;
+  document_name?: string | null;
   signer: string;
   at: string;
   hash: string;
@@ -294,7 +328,15 @@ export async function contractPdf(number: string, body: string, receipt?: Signat
     paragraph(receipt.consent);
     paragraph("Identificação: " + receipt.method);
     paragraph("Registro: " + receipt.id);
-    paragraph("SHA-256 do número e do texto: " + receipt.hash);
+    paragraph(
+      (receipt.document_sha256
+        ? "Identificador da versão assinada: "
+        : "SHA-256 do número e do texto: ") + receipt.hash,
+    );
+    if (receipt.document_sha256) {
+      paragraph("Arquivo original: " + receipt.document_name);
+      paragraph("SHA-256 do PDF original: " + receipt.document_sha256);
+    }
     paragraph(
       "A assinatura eletrônica pode produzir os mesmos efeitos jurídicos da assinatura manuscrita quando as partes aceitam o meio utilizado para comprovar a autoria e a integridade do documento (art. 10, § 2º, da MP nº 2.200-2/2001).",
     );

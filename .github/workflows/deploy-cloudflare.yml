@@ -39,6 +39,8 @@ jobs:
         run: node --test tests/client-portal-session.test.mjs tests/client-portal-rules.test.mjs
       - name: Verificar controles de resíduos da assessoria
         run: node --test tests/advisory.test.mjs tests/advisory-workbook.test.mjs tests/advisory-dashboard.test.mjs tests/advisory-derived-reports.test.mjs
+      - name: Verificar leitura de contratos e contas a receber
+        run: node --test tests/contract-reading.test.mjs tests/contract-receipts.test.mjs tests/finance-access.test.mjs
       - name: Compilar aplicativo estático
         run: npm run build:cloudflare
       - name: Publicar na conta definitiva

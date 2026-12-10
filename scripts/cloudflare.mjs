@@ -12,6 +12,8 @@ if (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_ACCOUNT_ID !== config.account_id
 env.CLOUDFLARE_ACCOUNT_ID = config.account_id;
 const profile = path.join(os.homedir(), ".config", "residual-cloudflare");
 const args = process.argv.slice(2);
+// Always deploy the Residual static app config, never a stale TanStack redirect.
+if (["deploy", "dev", "versions"].includes(args[0]) && !args.includes("--config")) args.push("--config", path.resolve("wrangler.jsonc"));
 if (args[0] === "login") mkdirSync(profile, { recursive: true, mode: 0o700 });
 if (!env.CLOUDFLARE_API_TOKEN && !env.XDG_CONFIG_HOME && existsSync(profile)) {
   env.XDG_CONFIG_HOME = profile;

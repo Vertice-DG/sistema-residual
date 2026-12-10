@@ -24,11 +24,16 @@ export function PlanForm({
   source,
   busy,
   onSave,
+  initial,
+  validation = false,
 }: {
   source: RevenueSource;
   busy: boolean;
   onSave: (plan: DeliveryPlan) => void;
+  initial?: DeliveryPlan;
+  validation?: boolean;
 }) {
+  const [confirmed, setConfirmed] = useState(false);
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -74,17 +79,29 @@ export function PlanForm({
               key === "cep" ? "[0-9]{5}-?[0-9]{3}" : key === "uf" ? "[a-zA-Z]{2}" : undefined
             }
             defaultValue={
-              key === "date"
+              initial?.[key] ??
+              (key === "date"
                 ? todayIso()
                 : key === "equipment" && "equipment" in source.content
                   ? source.content.equipment
-                  : undefined
+                  : undefined)
             }
           />
         </label>
       ))}
-      <Button disabled={busy} className="sm:col-span-2">
-        Encaminhar ao operacional
+      {validation && (
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input
+            type="checkbox"
+            required
+            checked={confirmed}
+            onChange={(e) => setConfirmed(e.target.checked)}
+          />
+          Conferi o contrato e confirmei o endereço e os equipamentos da entrega.
+        </label>
+      )}
+      <Button disabled={busy || (validation && !confirmed)} className="sm:col-span-2">
+        {validation ? "Validar e incluir no itinerário" : "Encaminhar ao operacional"}
       </Button>
     </form>
   );

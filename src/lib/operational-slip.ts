@@ -1,7 +1,7 @@
 import logo from "@/assets/residual-logo-transparent.png?inline";
 import { proposalCode, shortDate } from "@/lib/proposals";
 
-export type Order = { id: string; year: number; number: number; client_name: string; subject: string; revision: number; issued: boolean };
+export type Order = { id: string; contract_number?: string | null; year: number; number: number; client_name: string; subject: string; revision: number; issued: boolean };
 export const emptySlip = { company: "", address: "", day: "", residue: "", equipment: "", service: "", cover: "", delivery: "", pickup: "", notes: "", clientSigner: "", driver: "", clientSignature: "", driverSignature: "" };
 export type Slip = typeof emptySlip;
 export const slipSections = [
@@ -14,7 +14,7 @@ export const slipValue = (s: Slip, k: keyof Slip) => ["day", "delivery", "pickup
 export async function buildSlipPdf(order: Order, slip: Slip, kind?: "entrega" | "troca" | "retirada", replacement?: string, exchangeAmount?: string) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF();
-  const code = proposalCode(order);
+  const code = order.contract_number ? "Contrato " + order.contract_number : proposalCode(order);
   let y = 0;
   function header() {
     doc.addImage(logo, "PNG", 16, 5, 30, 30 * 409 / 515, "residual");

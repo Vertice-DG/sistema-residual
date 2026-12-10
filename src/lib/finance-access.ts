@@ -31,7 +31,7 @@ export function urgentPayables<
     .filter((a) => a.kind === "payable" && !a.deleted_at && !a.settled_on && a.due_on <= today)
     .sort((a, b) => a.due_on.localeCompare(b.due_on));
 }
-// Faixa, pop-up e bolinha são exclusivos da conta da Juliana.
+// Os avisos acompanham a permissão financeira já validada pelo chamador.
 export function seesPayableAlerts(userId: string | undefined, hasFinance: boolean) {
   return Boolean(userId && hasFinance);
 }

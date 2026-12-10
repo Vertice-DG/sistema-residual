@@ -1,3 +1,4 @@
+import { NewIndependentContract } from "@/components/contracts/NewIndependentContract";
 import { pendingContractDeliveries } from "@/lib/contract-delivery";
 import { filterCustomerMode, matchesCustomerMode } from "@/lib/test-customers";
 import { createFileRoute } from "@tanstack/react-router";
@@ -52,7 +53,7 @@ const stages: { key: Exclude<Filter, "todos">; label: string }[] = [
   { key: "aguardando", label: "Aguardando vigência" },
   { key: "agendado", label: "Início futuro" },
   { key: "ativo", label: "Ativos" },
-  { key: "entrega", label: "Aguardando fichas de entrega" },
+  { key: "entrega", label: "Validação no Operacional" },
   { key: "encerrado", label: "Encerrados" },
 ];
 
@@ -199,9 +200,10 @@ function Contracts() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Contratos</h1>
           <p className="text-sm text-muted-foreground">
-            Da proposta aprovada ao contrato em vigor.
+            Contratos de propostas aprovadas, criados diretamente ou anexados.
           </p>
         </div>
+        <NewIndependentContract onCreated={(id) => setSelected(id)} />
         <div className="relative w-full sm:w-72">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -282,7 +284,7 @@ function Contracts() {
               {filter === "todos"
                 ? "Todos os contratos"
                 : filter === "entrega"
-                  ? "Aguardando fichas de entrega"
+                  ? "Validação no Operacional"
                   : statuses[filter]}
               {filter === "todos" && counts.data && (
                 <span className="ml-2 text-sm font-normal text-muted-foreground tabular-nums">
@@ -495,7 +497,7 @@ function ContractListItem({
         {pendingDelivery && (
           <span className="mt-2 inline-flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
             <Truck className="size-4 shrink-0" aria-hidden />
-            Preparar ficha de entrega
+            Aguardando validação do Operacional
           </span>
         )}
       </div>

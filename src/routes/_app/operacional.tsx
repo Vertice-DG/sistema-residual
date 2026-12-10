@@ -1,4 +1,4 @@
-import { localDeliveryRows } from "@/lib/contract-delivery";
+import { ContractValidation, DeliveryItinerary } from "@/components/operations/ContractValidation";
 import { ContractDeliveryPreview } from "@/components/operations/ContractDeliveryPreview";
 import { filterCustomerMode } from "@/lib/test-customers";
 import { OperationalOrder, type EquipmentOrder } from "@/components/operations/OperationalOrder";
@@ -16,20 +16,41 @@ import { table } from "@/lib/company";
 import { MapPin, ChevronRight, ArrowLeft } from "lucide-react";
 import { proposalCode, shortDate } from "@/lib/proposals";
 
-export const Route = createFileRoute("/_app/operacional")({ component: Operations });
+export const Route = createFileRoute("/_app/operacional")({
+  component: Operations,
+  validateSearch: (s: Record<string, unknown>): { etapa?: string; contrato?: string } => ({
+    etapa: ["validacao", "entregas", "itinerario", "movimentos"].includes(String(s.etapa))
+      ? String(s.etapa)
+      : undefined,
+    contrato:
+      typeof s.contrato === "string" && /^[0-9a-f-]{36}$/.test(s.contrato) ? s.contrato : undefined,
+  }),
+});
 const pageSize = 25;
 function Operations() {
-  const [tab, setTab] = useState("entregas");
+  const search = Route.useSearch();
+  const [tab, setTab] = useState(search.etapa ?? "entregas");
+  useEffect(() => {
+    if (search.etapa) setTab(search.etapa);
+  }, [search.etapa]);
   return (
     <main className="mx-auto max-w-4xl space-y-4 p-4 pb-28 sm:p-6">
       <h1 className="text-2xl font-bold">Operacional</h1>
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList aria-label="Operacional">
+        <TabsList aria-label="Operacional" className="h-auto flex-wrap justify-start">
+          <TabsTrigger value="validacao">Contratos para validar</TabsTrigger>
+          <TabsTrigger value="itinerario">Itinerário</TabsTrigger>
           <TabsTrigger value="entregas">Fichas de entrega</TabsTrigger>
           <TabsTrigger value="movimentos">Trocas e retiradas</TabsTrigger>
         </TabsList>
         <TabsContent key={tab} value={tab}>
-          <OrderWorkspace delivery={tab === "entregas"} />
+          {tab === "validacao" ? (
+            <ContractValidation initialId={search.contrato} />
+          ) : tab === "itinerario" ? (
+            <DeliveryItinerary onDelivery={() => setTab("entregas")} />
+          ) : (
+            <OrderWorkspace delivery={tab === "entregas"} />
+          )}
         </TabsContent>
       </Tabs>
     </main>
@@ -117,27 +138,6 @@ function OrderWorkspace({ delivery }: { delivery: boolean }) {
     queryFn: async () => {
       const from = Math.max(0, start - demo.length),
         to = end - demo.length;
-      if (import.meta.env.DEV) {
-        const rows: EquipmentOrder[] = [];
-        for (let offset = 0; ; offset += 200) {
-          const { data, error } = await filterCustomerMode(
-            table("delivery_workspace").select("*"),
-            mode,
-          )
-            .order("id")
-            .range(offset, offset + 199);
-          if (error) throw error;
-          rows.push(...data);
-          if (data.length < 200) break;
-        }
-        return (await localDeliveryRows(rows))
-          .filter((r) => (delivery ? all || !r.delivered || r.delivery_day === today : r.delivered))
-          .sort(
-            (a, b) =>
-              Number(a.delivered) - Number(b.delivered) || b.year - a.year || b.number - a.number,
-          )
-          .slice(from, to + 1);
-      }
       let query = filterCustomerMode(table("delivery_workspace").select("*"), mode);
       if (delivery && !all) query = query.or("delivered.eq.false,delivery_day.eq." + today);
       if (!delivery) query = query.eq("delivered", true);
@@ -253,7 +253,7 @@ function OrderWorkspace({ delivery }: { delivery: boolean }) {
                     {[
                       examples.find((example) => example.source.id === o.id)?.source
                         .contract_number,
-                      proposalCode(o),
+                      o.contract_number ? "Contrato " + o.contract_number : proposalCode(o),
                       o.delivered_equipment || o.equipment,
                     ]
                       .filter(Boolean)
@@ -279,7 +279,7 @@ function OrderWorkspace({ delivery }: { delivery: boolean }) {
           >
             {options.map((o) => (
               <option key={o.id} value={o.id}>
-                {o.client_name} · {proposalCode(o)}
+                {o.client_name} · {o.contract_number || proposalCode(o)}
               </option>
             ))}
           </select>

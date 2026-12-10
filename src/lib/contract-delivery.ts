@@ -5,7 +5,7 @@ import type { ContractRecord } from "@/components/contracts/contract-status";
 
 const local = import.meta.env.DEV;
 export async function deliveryPlan(id: string): Promise<DeliveryPlan | null> {
-  if (local) return (await readDelivery("contract-" + id)).plan ?? null;
+
   const { data, error } = await table("contract_delivery_dispatches")
     .select("plan")
     .eq("proposal_id", id)
@@ -32,26 +32,15 @@ export async function dispatchContract(id: string, plan: DeliveryPlan) {
 export async function pendingContractDeliveries() {
   const rows: ContractRecord[] = [];
   for (let from = 0; ; from += 200) {
-    const { data, error } = await table(local ? "contract_register" : "pending_contract_deliveries")
+    const { data, error } = await table("pending_contract_deliveries")
       .select("*")
-      .not("customer_signer", "is", null)
       .order("proposal_id")
       .range(from, from + 199);
     if (error) throw error;
     rows.push(...data);
     if (data.length < 200) break;
   }
-  if (!local) return rows;
-  const pending: ContractRecord[] = [];
-  for (const row of rows) {
-    const { data, error } = await table("delivery_workspace")
-      .select("id")
-      .eq("id", row.proposal_id)
-      .eq("delivered", true);
-    if (error) throw error;
-    if (!data.length && !(await deliveryPlan(row.proposal_id))) pending.push(row);
-  }
-  return pending;
+  return rows;
 }
 
 // The development preview keeps dispatches on this device; production uses the database.

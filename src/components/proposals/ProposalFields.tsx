@@ -110,7 +110,7 @@ export function PriceGroupsEditor({ groups, onChange, disabled, freightOnly = fa
                 <MoneyInput value={it.price} onChange={(price) => setItem(g, it.id, { price })} placeholder="A combinar" ariaLabel="Valor" />
                 <Select value={it.unit} disabled={disabled} onValueChange={(unit) => setItem(g, it.id, { unit })}>
                   <SelectTrigger aria-label="Unidade"><SelectValue /></SelectTrigger>
-                  <SelectContent>{UNITS.map((u) => <SelectItem key={u} value={u}>por {u}</SelectItem>)}</SelectContent>
+                  <SelectContent>{!UNITS.includes(it.unit as typeof UNITS[number]) && <SelectItem value={it.unit}>por {it.unit}</SelectItem>}{UNITS.map((u) => <SelectItem key={u} value={u}>por {u}</SelectItem>)}</SelectContent>
                 </Select>
                 <Input className="col-span-2 sm:col-span-1" value={it.minimum} disabled={disabled} onChange={(e) => setItem(g, it.id, { minimum: e.target.value })} placeholder={isFreight(it) ? "Ex.: 2 viagens (opcional)" : "Ex.: 1 tonelada (opcional)"} aria-label="Faturamento mínimo" />
                 <div className="col-span-2 flex items-center justify-end gap-0.5 sm:col-span-1">

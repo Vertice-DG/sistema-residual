@@ -21,6 +21,7 @@ type DocumentData = {
   hash: string;
   consent: string;
   receipt: SignatureReceipt | null;
+  attachment?: { path: string; name: string; sha256: string } | null;
 };
 export function ClientSigning() {
   const [api] = useState(signingApi);
@@ -30,7 +31,8 @@ export function ClientSigning() {
     [consent, setConsent] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [doc, setDoc] = useState<DocumentData | null>(null);
+    [doc, setDoc] = useState<DocumentData | null>(null),
+    [opened, setOpened] = useState(false);
   const { openPdfPreview, pdfPreviewDialog } = usePdfPreview();
   async function submit() {
     setBusy(true);
@@ -53,6 +55,19 @@ export function ClientSigning() {
   async function preview() {
     if (!doc) return;
     try {
+      if (doc.attachment) {
+        const { data, error } = await api.functions.invoke("contract-signature-document", {
+          body: { access_token: token, access_code: code.trim().toUpperCase() },
+        });
+        if (error || !data?.url) throw Error("Não foi possível acessar o PDF original.");
+        openPdfPreview({
+          title: "Contrato " + doc.number,
+          fileName: doc.attachment.name,
+          url: data.url,
+        });
+        setOpened(true);
+        return;
+      }
       const blob = await contractPdf(doc.number, doc.body, doc.receipt);
       openPdfPreview({
         title: "Contrato " + doc.number,
@@ -73,13 +88,20 @@ export function ClientSigning() {
           <Button variant="outline" onClick={preview}>
             Visualizar PDF
           </Button>
-          <div
-            tabIndex={0}
-            aria-label="Texto do contrato"
-            className="max-h-[48dvh] overflow-auto whitespace-pre-wrap rounded-xl border bg-card p-4 text-sm leading-relaxed"
-          >
-            {doc.body}
-          </div>
+          {doc.attachment ? (
+            <p className="rounded-xl border p-4 text-sm">
+              O documento para conferência e assinatura é o PDF original{" "}
+              <strong>{doc.attachment.name}</strong>. Abra o PDF antes de confirmar.
+            </p>
+          ) : (
+            <div
+              tabIndex={0}
+              aria-label="Texto do contrato"
+              className="max-h-[48dvh] overflow-auto whitespace-pre-wrap rounded-xl border bg-card p-4 text-sm leading-relaxed"
+            >
+              {doc.body}
+            </div>
+          )}
         </>
       )}
       {!/^[a-f0-9]{32}$/.test(token) ? (
@@ -134,7 +156,10 @@ export function ClientSigning() {
           )}
           <Button
             disabled={
-              busy || (doc ? !consent || name.trim().length < 3 : code.trim().length !== 12)
+              busy ||
+              (doc
+                ? !consent || name.trim().length < 3 || (!!doc.attachment && !opened)
+                : code.trim().length !== 12)
             }
           >
             {doc ? "Confirmar assinatura" : "Abrir contrato"}

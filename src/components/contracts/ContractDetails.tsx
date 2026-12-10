@@ -1,4 +1,5 @@
-import { PrepareDelivery } from "./PrepareDelivery";
+import { contractPreview } from "@/lib/independent-contract";
+import { useAuth } from "@/hooks/use-auth";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -113,7 +114,10 @@ function Progress({ row }: { row: ContractRecord }) {
   const finished = row.status === "ativo" || row.status === "encerrado";
   return (
     <ol className="grid grid-cols-4 gap-1.5" aria-label="Andamento do contrato">
-      {steps.map((label, i) => {
+      {(row.requires_signature === false
+        ? ["Cadastrado", "PDF anexado", "Vigência", "Em vigor"]
+        : steps
+      ).map((label, i) => {
         const done = i < current || (finished && i === current);
         const active = i === current && !finished;
         return (
@@ -160,6 +164,7 @@ function ContractDetails({
   onRemoved: () => void;
   demoAction?: ReactNode;
 }) {
+  const { hasPermission } = useAuth();
   const qc = useQueryClient(),
     { openPdfPreview, pdfPreviewDialog } = usePdfPreview();
   const [edit, setEdit] = useState(false),
@@ -186,24 +191,7 @@ function ContractDetails({
   async function pdf() {
     setBusy(true);
     try {
-      const { data, error } = await table("residual_contracts")
-        .select("body")
-        .eq("proposal_id", r.proposal_id)
-        .single();
-      if (error) throw error;
-      const receipt = r.customer_signer
-        ? await commercialRpc<SignatureReceipt | null>("contract_signature_receipt", {
-            target: r.proposal_id,
-          })
-        : null;
-      const blob = await contractPdf(r.number, data.body, receipt);
-      openPdfPreview({
-        title: "Contrato " + r.number,
-        subtitle: r.client_name,
-        fileName: "Contrato " + r.number.replace(/\//g, "-") + ".pdf",
-        url: URL.createObjectURL(blob),
-        revokeOnClose: true,
-      });
+      openPdfPreview(await contractPreview(r.proposal_id, r.number));
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -213,7 +201,7 @@ function ContractDetails({
   async function undo() {
     if (
       !window.confirm(
-        `Desfazer a emissão do contrato ${r.number}? O texto desta emissão será descartado. A proposta voltará para "Aguardando contrato".`,
+        `Desfazer a emissão do contrato ${r.number}? O texto desta emissão será descartado. ${r.source_proposal_id === null ? "O cadastro deste contrato será removido." : 'A proposta voltará para "Aguardando contrato".'}`,
       )
     )
       return;
@@ -249,11 +237,25 @@ function ContractDetails({
         <div className="flex flex-wrap gap-2">
           {demoAction ?? (
             <>
-              <PrepareDelivery row={r} />
+              {(r.requires_signature === false || r.customer_signer) &&
+                (hasPermission("operations") ? (
+                  <Button size="sm" variant="outline" asChild>
+                    <Link
+                      to="/operacional"
+                      search={{ etapa: "validacao", contrato: r.proposal_id }}
+                    >
+                      Ver no Operacional
+                    </Link>
+                  </Button>
+                ) : (
+                  <p className="w-full text-xs text-muted-foreground">
+                    O Operacional confere o contrato e prepara o endereço de entrega.
+                  </p>
+                ))}
               <Button size="sm" disabled={busy} onClick={pdf}>
                 <FileText aria-hidden /> Abrir PDF
               </Button>
-              {unsigned && (
+              {unsigned && r.document_kind !== "attached" && (
                 <ContractAction
                   id={r.proposal_id}
                   edit
@@ -261,12 +263,17 @@ function ContractDetails({
                   triggerProps={{ size: "sm", variant: "outline" }}
                 />
               )}
-              <Button size="sm" variant="ghost" asChild>
-                <Link to="/propostas/$proposalId" params={{ proposalId: r.proposal_id }}>
-                  <ExternalLink aria-hidden />
-                  Proposta {proposalCode({ year: r.year, number: r.proposal_number })}
-                </Link>
-              </Button>
+              {r.source_proposal_id !== null && (
+                <Button size="sm" variant="ghost" asChild>
+                  <Link
+                    to="/propostas/$proposalId"
+                    params={{ proposalId: r.source_proposal_id || r.proposal_id }}
+                  >
+                    <ExternalLink aria-hidden />
+                    Proposta {proposalCode({ year: r.year, number: r.proposal_number })}
+                  </Link>
+                </Button>
+              )}
             </>
           )}
         </div>
@@ -296,13 +303,27 @@ function ContractDetails({
         </dl>
 
         <SignatureControl row={r} readOnly={!!demoAction} />
+        {r.document_kind === "attached" && r.customer_signer && (
+          <Button
+            variant="outline"
+            onClick={async () => {
+              try {
+                openPdfPreview(await contractPreview(r.proposal_id, r.number, true));
+              } catch (e) {
+                toast.error((e as Error).message);
+              }
+            }}
+          >
+            Comprovante da assinatura
+          </Button>
+        )}
 
         {r.status === "aguardando" && !r.starts_on && (
           <section className="space-y-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-4">
             <div>
               <h3 className="text-sm font-semibold">Vigência</h3>
               <p className="text-xs text-muted-foreground">
-                Assinaturas completas. Informe quando o contrato começa a valer.
+                Informe quando o contrato começa a valer.
               </p>
             </div>
             {!edit ? (

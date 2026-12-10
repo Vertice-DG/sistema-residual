@@ -8,3 +8,11 @@ enable_signup = false
 # Webhook privado: a função valida o segredo do Vault antes de acessar qualquer dado.
 [functions.send-push]
 verify_jwt = false
+
+# Acesso público limitado ao contrato pelo token individual e código de acesso.
+[functions.contract-signature-document]
+verify_jwt = false
+
+# A função valida a sessão do usuário e a permissão de contratos internamente.
+[functions.verify-contract-document]
+verify_jwt = false

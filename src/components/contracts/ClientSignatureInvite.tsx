@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { table } from "@/lib/company";
 import { supabase } from "@/integrations/supabase/client";
 import { useState } from "react";
@@ -8,14 +8,16 @@ import { Input } from "@/components/ui/input";
 import { commercialRpc } from "@/lib/commercial-clients";
 
 export function ClientSignatureInvite({ id }: { id: string }) {
+  const qc = useQueryClient();
   const [invite, setInvite] = useState<{ link: string; code: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [manual, setManual] = useState(false);
   const contact = useQuery({
     queryKey: ["contract-recipient", id],
     queryFn: async () => {
-      const { data, error } = await table("proposals").select("client_phone").eq("id", id).single();
-      if (error) throw error;
+      const data = await commercialRpc<{ client_phone?: string }>("contract_source", {
+        target: id,
+      });
       return String(data.client_phone ?? "").trim();
     },
   });
@@ -85,6 +87,11 @@ export function ClientSignatureInvite({ id }: { id: string }) {
                 .href,
             },
       );
+      await Promise.all(
+        ["contract-register", "pending-contract-deliveries", "delivery-itinerary"].map((k) =>
+          qc.invalidateQueries({ queryKey: [k] }),
+        ),
+      );
       toast.success(revoke ? "Link revogado." : "Link de assinatura criado.");
     } catch (e) {
       toast.error((e as Error).message);
@@ -96,7 +103,9 @@ export function ClientSignatureInvite({ id }: { id: string }) {
     <div className="space-y-2">
       <p className="text-sm">
         WhatsApp do cliente ·{" "}
-        {contact.isPending ? "Carregando…" : contact.data || "Informe o telefone na proposta"}
+        {contact.isPending
+          ? "Carregando…"
+          : contact.data || "Informe o telefone no cadastro do cliente"}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={busy || !/^[1-9]\d{9,14}$/.test(phone)} onClick={send}>

@@ -71,6 +71,47 @@ export function SignatureControl({
       setBusy(false);
     }
   }
+  if (row.requires_signature === false)
+    return (
+      <section className="space-y-3 rounded-xl border bg-muted/20 p-4">
+        <h3 className="text-sm font-semibold">Assinatura opcional</h3>
+        <p className="text-sm text-muted-foreground">
+          O contrato anexado segue para o Operacional sem exigir assinatura aqui. Se precisar, você
+          pode solicitar a assinatura do cliente pelo link.
+        </p>
+        {!readOnly && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await commercialRpc("request_contract_signature", { target: row.proposal_id });
+                await Promise.all(
+                  [
+                    "contract-register",
+                    "pending-contract-deliveries",
+                    "operational-queue",
+                    "delivery-itinerary",
+                  ].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+                );
+                toast.success(
+                  "Assinatura habilitada. Gere o link abaixo. A entrega aguarda a assinatura do cliente.",
+                );
+              } catch (e) {
+                toast.error((e as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <PenLine />
+            Solicitar assinatura do cliente
+          </Button>
+        )}
+      </section>
+    );
   const count = signatureCount(row);
   return (
     <section

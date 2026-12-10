@@ -4,7 +4,7 @@ const fields = [
   {
     label: "Escopo dos serviços",
     pattern:
-      /(?:Os serviços contratados seguem a proposta|assessoria ambiental descrita na proposta) RESD [^:\n]+: ([\s\S]*?)\.(?=\n\n(?:A classificação dos resíduos|II - DO PRAZO))/d,
+      /(?:(?:Os serviços contratados seguem a proposta|assessoria ambiental descrita na proposta) RESD [^:\n]+|Os serviços contratados são descritos neste contrato): ([\s\S]*?)\.(?=\n\n(?:A classificação dos resíduos|II - DO PRAZO))/d,
   },
   {
     label: "Preços, frete e faturamento mínimo",

@@ -21,12 +21,8 @@ Deno.serve(async (request) => {
   if (!user) return json({ error: "Sessão expirada." }, 401);
   const input = await request.json().catch(() => null);
   if (!input || typeof input.target !== "string") return json({}, 400);
-  const { data: proposal } = await client
-    .from("proposals")
-    .select("client_phone")
-    .eq("id", input.target)
-    .maybeSingle();
-  if (!proposal) return json({ error: "Proposta indisponível." }, 403);
+  const { data: proposal, error: sourceError } = await client.rpc("contract_source", {target:input.target});
+  if (sourceError || !proposal) return json({ error: "Contrato indisponível." }, 403);
   const token = Deno.env.get("RESIDUAL_WA_TOKEN"),
     sender = Deno.env.get("RESIDUAL_WA_PHONE_ID"),
     template = Deno.env.get("RESIDUAL_WA_TEMPLATE");
@@ -37,13 +33,13 @@ Deno.serve(async (request) => {
       ? "55" + digits
       : digits;
   if (!/^[1-9]\d{9,14}$/.test(phone) || input.phone !== phone)
-    return json({ error: "Confira o telefone cadastrado na proposta." });
+    return json({ error: "Confira o telefone cadastrado no cadastro do cliente." });
   const { data: invite, error } = await client.rpc("manage_client_signature", {
     target: input.target,
     revoke_only: false,
   });
   if (error || !invite) return json({ error: "Confira se o contrato ainda aguarda assinatura." });
-  const link = "https://ragcodebr.github.io/sistema-residual/assinar#" + invite.token;
+  const link = "https://residual.app.br/assinar/#" + invite.token;
   // Approved pt_BR utility template, positional body variables: signing URL and access code.
   try {
     const response = await fetch(
