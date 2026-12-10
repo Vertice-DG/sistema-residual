@@ -13,18 +13,20 @@ function appUrl(path) {
     return scope.href;
   }
 }
-function activeUser() {
+// Lê (ou grava, quando `value` é informado) um valor no armazenamento do aparelho.
+function deviceState(key, value) {
   return new Promise((resolve) => {
     const open = indexedDB.open("residual-push-session-v1", 1);
     open.onupgradeneeded = () => open.result.createObjectStore("state");
     open.onerror = () => resolve(null);
     open.onsuccess = () => {
       const db = open.result,
-        tx = db.transaction("state", "readonly"),
-        req = tx.objectStore("state").get("user");
+        tx = db.transaction("state", value === undefined ? "readonly" : "readwrite"),
+        store = tx.objectStore("state"),
+        req = value === undefined ? store.get(key) : store.put(value, key);
       tx.oncomplete = () => {
         db.close();
-        resolve(req.result ?? null);
+        resolve(value === undefined ? (req.result ?? null) : value);
       };
       tx.onabort = () => {
         db.close();
@@ -33,6 +35,7 @@ function activeUser() {
     };
   });
 }
+const activeUser = () => deviceState("user");
 self.addEventListener("push", (event) => {
   event.waitUntil(
     (async () => {
@@ -68,10 +71,13 @@ self.addEventListener("notificationclick", (event) => {
     (async () => {
       if (event.notification.data?.user_id !== (await activeUser())) return;
       const target = appUrl(event.notification.data?.url);
+      // O iPhone pode abrir o sistema pela página inicial em vez do destino pedido.
+      // O sistema lê este pedido ao abrir ou voltar para a tela e vai para a aba certa.
+      await deviceState("open", { url: target, at: Date.now() });
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const current = windows.find((w) => w.url.startsWith(self.registration.scope));
       if (current) {
-        await current.navigate(target);
+        current.postMessage({ type: "residual-open", url: target });
         await current.focus();
       } else await self.clients.openWindow(target);
     })(),

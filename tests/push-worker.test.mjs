@@ -9,7 +9,7 @@ function worker(user = "account-a") {
     opened = [],
     navigated = [],
     posted = [];
-  let currentUser = user;
+  const stored = { user };
   const self = {
     registration: {
       scope: "https://residual.example/",
@@ -32,7 +32,14 @@ function worker(user = "account-a") {
         open.result = {
           close() {},
           transaction() {
-            const tx = { objectStore: () => ({ get: () => ({ result: currentUser }) }) };
+            const tx = {
+              objectStore: () => ({
+                get: (key) => ({ result: stored[key] }),
+                put: (value, key) => {
+                  stored[key] = value;
+                },
+              }),
+            };
             queueMicrotask(() => tx.oncomplete());
             return tx;
           },
@@ -46,6 +53,7 @@ function worker(user = "account-a") {
     self,
     indexedDB,
     URL,
+    Date: { now: () => 1_000_000 },
   });
   async function fire(name, data) {
     let completion;
@@ -64,8 +72,9 @@ function worker(user = "account-a") {
     opened,
     navigated,
     fire,
-    switchUser: (user) => {
-      currentUser = user;
+    stored,
+    switchUser: (next) => {
+      stored.user = next;
     },
   };
 }
@@ -141,4 +150,32 @@ test("push também avisa a tela aberta do sistema, sem vazar para outra conta", 
   const other = withWindows(worker("account-b"));
   await other.fire("push", { data: { json: () => payload } });
   assert.equal(other.posted.length, 0);
+});
+test("toque guarda o destino, porque o iPhone pode abrir o sistema pela página inicial", async () => {
+  const w = worker();
+  await w.fire("push", { data: { json: () => payload } });
+  await w.fire("notificationclick", { notification: { close() {}, data: w.shown[0].data } });
+  assert.deepEqual(JSON.parse(JSON.stringify(w.stored.open)), {
+    url: "https://residual.example/financeiro-propostas?status=today",
+    at: 1_000_000,
+  });
+});
+test("com o sistema aberto, o toque avisa a tela e traz para frente, sem abrir outra janela", async () => {
+  const w = worker();
+  await w.fire("push", { data: { json: () => payload } });
+  const focused = [];
+  w.self.clients.matchAll = async () => [
+    {
+      url: "https://residual.example/painel",
+      postMessage: (m) => w.posted.push(m),
+      focus: async () => focused.push(true),
+    },
+  ];
+  w.posted.length = 0;
+  await w.fire("notificationclick", { notification: { close() {}, data: w.shown[0].data } });
+  assert.deepEqual(JSON.parse(JSON.stringify(w.posted)), [
+    { type: "residual-open", url: "https://residual.example/financeiro-propostas?status=today" },
+  ]);
+  assert.equal(focused.length, 1);
+  assert.equal(w.opened.length, 0);
 });

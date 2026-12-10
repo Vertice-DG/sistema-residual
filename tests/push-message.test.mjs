@@ -7,7 +7,7 @@ const code = ts.transpileModule(
   readFileSync(new URL("../src/lib/push-message.ts", import.meta.url), "utf8"),
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
 ).outputText;
-const { readPushMessage } = await import(
+const { readPushMessage, readOpenRequest } = await import(
   `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
 );
 const origin = "https://residual.example";
@@ -42,4 +42,22 @@ test("mensagens de outro tipo, sem título ou com link externo são ignoradas ou
     readPushMessage({ type: "residual-push", title: "A", url: "javascript:alert(1)" }, origin).path,
     null,
   );
+});
+
+test("pedido de abertura vale por 2 minutos e só para caminhos do sistema", () => {
+  const now = 1_000_000;
+  const url = "https://residual.example/contas-a-pagar?status=today";
+  assert.equal(
+    readOpenRequest({ url, at: now - 5_000 }, now, origin),
+    "/contas-a-pagar?status=today",
+  );
+  assert.equal(
+    readOpenRequest({ type: "residual-open", url }, now, origin),
+    "/contas-a-pagar?status=today",
+  );
+  assert.equal(readOpenRequest({ url, at: now - 121_000 }, now, origin), null);
+  assert.equal(readOpenRequest({ url, at: now + 60_000 }, now, origin), null);
+  assert.equal(readOpenRequest({ url: "https://evil.test/x", at: now }, now, origin), null);
+  assert.equal(readOpenRequest({ type: "outra", url }, now, origin), null);
+  assert.equal(readOpenRequest(null, now, origin), null);
 });

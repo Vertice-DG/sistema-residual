@@ -53,6 +53,33 @@ async function binding(value?: string | null): Promise<string | null> {
     };
   });
 }
+// Pega e apaga o pedido "abrir esta aba" guardado pelo service worker no toque
+// da notificação. Usado porque o iPhone pode abrir o sistema pela página inicial.
+export function takeOpenRequest(): Promise<unknown> {
+  return new Promise((resolve) => {
+    if (typeof indexedDB === "undefined") return resolve(null);
+    const open = indexedDB.open("residual-push-session-v1", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("state");
+    open.onerror = () => resolve(null);
+    open.onsuccess = () => {
+      const db = open.result,
+        tx = db.transaction("state", "readwrite"),
+        store = tx.objectStore("state"),
+        req = store.get("open");
+      req.onsuccess = () => {
+        if (req.result != null) store.delete("open");
+      };
+      tx.oncomplete = () => {
+        db.close();
+        resolve(req.result ?? null);
+      };
+      tx.onabort = () => {
+        db.close();
+        resolve(null);
+      };
+    };
+  });
+}
 async function currentSubscription() {
   return (
     (await (
