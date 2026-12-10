@@ -80,6 +80,43 @@ export function takeOpenRequest(): Promise<unknown> {
     };
   });
 }
+// Diagnóstico temporário das notificações: os mesmos registros que o service worker
+// anota (últimos 40), para ver no aparelho onde o toque deixa de abrir a aba certa.
+export type TraceItem = { at: number; step: string; detail: string; v?: string };
+function traceStore(change?: (list: TraceItem[]) => TraceItem[]): Promise<TraceItem[]> {
+  return new Promise((resolve) => {
+    if (typeof indexedDB === "undefined") return resolve([]);
+    const open = indexedDB.open("residual-push-session-v1", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("state");
+    open.onerror = () => resolve([]);
+    open.onsuccess = () => {
+      const db = open.result,
+        tx = db.transaction("state", change ? "readwrite" : "readonly"),
+        store = tx.objectStore("state"),
+        req = store.get("trace");
+      let list: TraceItem[] = [];
+      req.onsuccess = () => {
+        list = Array.isArray(req.result) ? (req.result as TraceItem[]) : [];
+        if (change) {
+          list = change(list).slice(-40);
+          store.put(list, "trace");
+        }
+      };
+      tx.oncomplete = () => {
+        db.close();
+        resolve(list);
+      };
+      tx.onabort = () => {
+        db.close();
+        resolve([]);
+      };
+    };
+  });
+}
+export const readTrace = () => traceStore();
+export const clearTrace = () => traceStore(() => []);
+export const addTrace = (step: string, detail = "") =>
+  traceStore((list) => [...list, { at: Date.now(), step, detail: detail.slice(0, 200), v: "app" }]);
 async function currentSubscription() {
   return (
     (await (

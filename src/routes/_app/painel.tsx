@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NotificationTrace } from "@/components/NotificationTrace";
 import { useAuth } from "@/hooks/use-auth";
 import { useAdvisoryDashboard, useAdvisoryReports } from "@/hooks/use-advisory";
 import { DOCUMENTS_PATH } from "@/lib/app-mode";
@@ -478,6 +479,8 @@ function Painel() {
           </div>
         </div>
       )}
+      {/* Temporário: ajuda a descobrir por que o toque na notificação não abre a aba certa. */}
+      <NotificationTrace />
     </main>
   );
 }

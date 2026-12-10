@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { readOpenRequest, readPushMessage } from "@/lib/push-message";
-import { takeOpenRequest } from "@/lib/web-push";
+import { addTrace, takeOpenRequest } from "@/lib/web-push";
 
 // Liga as notificações do celular à tela do sistema, no iPhone e no Android:
 // - com o sistema aberto, mostra o aviso em destaque (o celular pode não mostrar o banner);
@@ -12,17 +12,37 @@ export function PushForegroundAlert() {
   const router = useRouter();
   useEffect(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    const here = () => window.location.pathname + window.location.search + window.location.hash;
     const go = (path: string | null) => {
       if (!path) return;
-      const here = window.location.pathname + window.location.search + window.location.hash;
-      if (path !== here) router.history.push(path);
+      if (path === here()) {
+        void addTrace("Já estava na aba certa", path);
+        return;
+      }
+      router.history.push(path);
+      void addTrace("Mudou para a aba da notificação", path);
     };
+    let lastCheck = 0;
     const consumePending = async () => {
-      if (document.visibilityState !== "visible") return;
-      go(readOpenRequest(await takeOpenRequest(), Date.now(), window.location.origin));
+      if (document.visibilityState !== "visible" || Date.now() - lastCheck < 1500) return;
+      lastCheck = Date.now();
+      const raw = (await takeOpenRequest()) as { url?: string; at?: number } | null;
+      const path = readOpenRequest(raw, Date.now(), window.location.origin);
+      // Diagnóstico temporário: o que o sistema encontrou ao aparecer na tela.
+      void addTrace(
+        "Sistema apareceu na tela",
+        `em ${here()} · ` +
+          (!raw
+            ? "nenhum pedido de aba"
+            : path
+              ? `pedido de ${path}`
+              : `pedido descartado (${Math.round((Date.now() - Number(raw.at)) / 1000)}s)`),
+      );
+      go(path);
     };
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type === "residual-open") {
+        void addTrace("Sistema recebeu o toque direto", String(event.data.url ?? ""));
         void takeOpenRequest();
         go(readOpenRequest(event.data, Date.now(), window.location.origin));
         return;

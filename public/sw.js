@@ -1,6 +1,10 @@
 // Sem cache de telas ou dados. Somente instalação e notificações Web Push.
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (event) =>
+  event.waitUntil(
+    self.clients.claim().then(() => trace("Versão das notificações ativada", SW_VERSION)),
+  ),
+);
 self.addEventListener("fetch", () => {});
 function appUrl(path) {
   const scope = new URL(self.registration.scope);
@@ -36,6 +40,45 @@ function deviceState(key, value) {
   });
 }
 const activeUser = () => deviceState("user");
+
+// Diagnóstico temporário: anota no aparelho cada passo da notificação (últimos 40),
+// para descobrir onde o toque deixa de levar à aba certa. Nunca interrompe o fluxo.
+const SW_VERSION = "2026-12-10.3";
+function trace(step, detail) {
+  return new Promise((resolve) => {
+    try {
+      const open = indexedDB.open("residual-push-session-v1", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("state");
+      open.onerror = () => resolve();
+      open.onsuccess = () => {
+        const db = open.result,
+          tx = db.transaction("state", "readwrite"),
+          store = tx.objectStore("state"),
+          req = store.get("trace");
+        req.onsuccess = () => {
+          const list = Array.isArray(req.result) ? req.result : [];
+          list.push({
+            at: Date.now(),
+            step,
+            detail: String(detail ?? "").slice(0, 200),
+            v: SW_VERSION,
+          });
+          store.put(list.slice(-40), "trace");
+        };
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onabort = () => {
+          db.close();
+          resolve();
+        };
+      };
+    } catch {
+      resolve();
+    }
+  });
+}
 self.addEventListener("push", (event) => {
   event.waitUntil(
     (async () => {
@@ -46,7 +89,10 @@ self.addEventListener("push", (event) => {
         return;
       }
       // Um aparelho compartilhado não exibe dados da conta anterior após a saída.
-      if (!data?.user_id || data.user_id !== (await activeUser())) return;
+      if (!data?.user_id || data.user_id !== (await activeUser())) {
+        await trace("Notificação ignorada (outra conta neste aparelho)");
+        return;
+      }
       const title = String(data.title || "Residual").slice(0, 150),
         body = String(data.body || "").slice(0, 500),
         url = appUrl(data.url);
@@ -57,6 +103,7 @@ self.addEventListener("push", (event) => {
         tag: String(data.tag || "residual"),
         data: { url, user_id: data.user_id },
       });
+      await trace("Notificação chegou", `${title} → ${url}`);
       // Com o sistema aberto na tela, o celular pode não mostrar o banner; a própria tela avisa.
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const w of windows)
@@ -69,17 +116,33 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil(
     (async () => {
-      if (event.notification.data?.user_id !== (await activeUser())) return;
       const target = appUrl(event.notification.data?.url);
+      await trace("Toque na notificação recebido", target);
+      if (event.notification.data?.user_id !== (await activeUser())) {
+        await trace("Toque ignorado (outra conta neste aparelho)");
+        return;
+      }
       // O iPhone pode abrir o sistema pela página inicial em vez do destino pedido.
       // O sistema lê este pedido ao abrir ou voltar para a tela e vai para a aba certa.
       await deviceState("open", { url: target, at: Date.now() });
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       const current = windows.find((w) => w.url.startsWith(self.registration.scope));
-      if (current) {
-        current.postMessage({ type: "residual-open", url: target });
-        await current.focus();
-      } else await self.clients.openWindow(target);
+      await trace(
+        "Destino guardado",
+        current ? `sistema já aberto em ${current.url}` : "sistema fechado, abrindo",
+      );
+      try {
+        if (current) {
+          current.postMessage({ type: "residual-open", url: target });
+          await current.focus();
+          await trace("Sistema trazido para frente");
+        } else {
+          await self.clients.openWindow(target);
+          await trace("Sistema aberto pelo toque");
+        }
+      } catch (error) {
+        await trace("Falha ao abrir o sistema", error?.message || String(error));
+      }
     })(),
   );
 });
