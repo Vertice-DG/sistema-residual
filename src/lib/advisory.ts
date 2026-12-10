@@ -89,6 +89,8 @@ export type AdvisoryReport = {
   original_path: string | null;
   source_name: string | null;
   source_snapshot: SourceSnapshot | null;
+  report_settings?: import("./advisory-derived-reports").ReportSettings;
+  settings_revision?: number;
 };
 export const displayCell = (value: CellValue | undefined) => {
   if (value === null || value === undefined || value === "") return "—";

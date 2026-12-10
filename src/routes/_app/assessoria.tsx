@@ -52,6 +52,7 @@ import {
   type EntryFilter,
 } from "@/lib/advisory-dashboard";
 import { WorkbookSource } from "@/components/advisory/WorkbookSource";
+import { DerivedReports } from "@/components/advisory/DerivedReports";
 export const Route = createFileRoute("/_app/assessoria")({
   validateSearch: (search: Record<string, unknown>) => ({
     relatorio:
@@ -315,7 +316,7 @@ function ReportPanel({
   filter: EntryFilter;
   onFilter: (next: EntryFilter) => void;
 }) {
-  const [tab, setTab] = useState<"entries" | "summary" | "original">("entries"),
+  const [tab, setTab] = useState<"entries" | "summary" | "original" | "reports">("entries"),
     [search, setSearch] = useState(""),
     [editor, setEditor] = useState<AdvisoryEntry | "new" | null>(null),
     [deleted, setDeleted] = useState(false),
@@ -393,6 +394,7 @@ function ReportPanel({
           [
             ["entries", "Lançamentos"],
             ["summary", "Resumo dos lançamentos"],
+            ["reports", "Gerar relatórios"],
             ["original", "Planilha original"],
           ] as const
         ).map(([key, label]) => (
@@ -614,6 +616,9 @@ function ReportPanel({
             </>
           )}
         </section>
+      )}
+      {tab === "reports" && (
+        <DerivedReports report={report} clientName={item.client_name} entries={entries} />
       )}
       {tab === "summary" && (
         <section className="space-y-3">
