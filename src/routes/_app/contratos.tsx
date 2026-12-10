@@ -1,8 +1,13 @@
+import { pendingContractDeliveries } from "@/lib/contract-delivery";
+import { filterCustomerMode, matchesCustomerMode } from "@/lib/test-customers";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
-import { ChevronRight, Search, X } from "lucide-react";
+import { ChevronRight, Search, X, Truck } from "lucide-react";
 import { table } from "@/lib/company";
+import { useDataSource } from "@/hooks/use-data-source";
+import { demoOrders, demoContract, pageWithTestRows, loadDemoOrder } from "@/lib/demo-orders";
+import { DemoDeliveryDetails } from "@/components/operations/DemoDeliveryDetails";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +28,7 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/contratos")({ component: Contracts });
 
-type Filter = "todos" | "propostas" | ContractStatus;
+type Filter = "todos" | "propostas" | "entrega" | ContractStatus;
 type QueueItem = {
   id: string;
   year: number;
@@ -40,6 +45,7 @@ const stages: { key: Exclude<Filter, "todos">; label: string }[] = [
   { key: "aguardando", label: "Aguardando vigência" },
   { key: "agendado", label: "Início futuro" },
   { key: "ativo", label: "Ativos" },
+  { key: "entrega", label: "Aguardando fichas de entrega" },
   { key: "encerrado", label: "Encerrados" },
 ];
 
@@ -48,10 +54,43 @@ const cleanTerm = (s: string) => s.replace(/[%,()*\\]/g, " ").trim();
 
 function Contracts() {
   const { user } = useAuth();
+  const mode = useDataSource()?.mode ?? "real";
+  const [testOrders] = useState(demoOrders);
+  const examples = mode === "real" ? [] : testOrders;
+  const demoRows = examples.map(demoContract);
+  const deliveries = useQuery({
+    queryKey: ["demo-delivery", "pending-list", user?.id, mode],
+    enabled: examples.length > 0,
+    queryFn: async () => {
+      const states = await Promise.all(examples.map(loadDemoOrder));
+      return examples.filter((_, index) => !states[index].plan).map((o) => o.source.id);
+    },
+    refetchOnMount: "always",
+  });
+  const pending = useQuery({
+    queryKey: ["pending-contract-deliveries", user?.id, mode],
+    queryFn: async () =>
+      (await pendingContractDeliveries()).filter((r) => matchesCustomerMode(r.client_name, mode)),
+    refetchInterval: 15000,
+    refetchOnMount: "always",
+  });
+  const pendingIds = [
+    ...(mode === "real" ? [] : (deliveries.data ?? [])),
+    ...(pending.data ?? []).map((r) => r.proposal_id),
+  ];
+
   const [filter, setFilter] = useState<Filter>("todos"),
     [page, setPage] = useState(0),
     [search, setSearch] = useState(""),
     [selected, setSelected] = useState<string | null>(null);
+  const [previousMode, setPreviousMode] = useState(mode);
+  if (previousMode !== mode) {
+    setPreviousMode(mode);
+    setFilter("todos");
+    setSearch("");
+    setPage(0);
+    setSelected(null);
+  }
   const term = cleanTerm(useDeferredValue(search));
   const { openPdfPreview, pdfPreviewDialog } = usePdfPreview();
 
@@ -61,16 +100,20 @@ function Contracts() {
   }
 
   const counts = useQuery({
-    queryKey: ["contract-register", user?.id, "counts"],
+    queryKey: ["contract-register", user?.id, mode, "counts"],
     refetchInterval: 15000,
     queryFn: async () => {
+      const result: Record<string, number> = { propostas: 0, ativo: demoRows.length };
       const [register, queue] = await Promise.all([
-        table("contract_register").select("status"),
-        table("contract_proposal_queue").select("id", { head: true, count: "exact" }),
+        filterCustomerMode(table("contract_register").select("status"), mode),
+        filterCustomerMode(
+          table("contract_proposal_queue").select("id", { head: true, count: "exact" }),
+          mode,
+        ),
       ]);
       if (register.error) throw new Error(register.error.message);
       if (queue.error) throw new Error(queue.error.message);
-      const result: Record<string, number> = { propostas: queue.count ?? 0 };
+      result.propostas = queue.count ?? 0;
       for (const { status } of register.data as { status: ContractStatus }[])
         result[status] = (result[status] ?? 0) + 1;
       return result;
@@ -79,12 +122,12 @@ function Contracts() {
 
   const showQueue = filter === "todos" || filter === "propostas";
   const queue = useQuery({
-    queryKey: ["contract-register", user?.id, "queue", filter, page, term],
+    queryKey: ["contract-register", user?.id, mode, "queue", filter, page, term],
     enabled: showQueue,
     staleTime: 0,
     refetchInterval: 15000,
     queryFn: async () => {
-      let q = table("contract_proposal_queue").select("*");
+      let q = filterCustomerMode(table("contract_proposal_queue").select("*"), mode);
       if (term) q = q.ilike("client_name", "%" + term + "%");
       const from = filter === "propostas" ? page * PAGE : 0;
       const { data, error } = await q
@@ -98,23 +141,45 @@ function Contracts() {
   });
 
   const list = useQuery({
-    queryKey: ["contract-register", user?.id, "list", filter, page, term],
-    enabled: filter !== "propostas",
+    queryKey: ["contract-register", user?.id, mode, "list", filter, page, term, pendingIds],
+    enabled: filter !== "propostas" && (filter !== "entrega" || !pending.isPending),
     refetchOnMount: "always",
     refetchInterval: 15000,
     queryFn: async () => {
-      let q = table("contract_register").select("*");
-      if (filter !== "todos") q = q.eq("status", filter);
-      if (term) q = q.or(`client_name.ilike.%${term}%,number.ilike.%${term}%`);
-      const { data, error } = await q
-        .order(filter === "ativo" ? "ends_on" : "created_at", { ascending: filter === "ativo" })
-        .order("proposal_id")
-        .range(page * PAGE, page * PAGE + PAGE);
-      if (error) throw new Error(error.message);
-      return data as ContractRecord[];
+      const searchText = term.toLocaleLowerCase("pt-BR");
+      const matching = demoRows.filter(
+        (r) =>
+          (filter === "todos" ||
+            filter === r.status ||
+            (filter === "entrega" && pendingIds.includes(r.proposal_id))) &&
+          [r.number, r.client_name].some((v) => v.toLocaleLowerCase("pt-BR").includes(searchText)),
+      );
+      if (filter === "entrega") {
+        if (pending.error) throw pending.error;
+        return [
+          ...matching,
+          ...(pending.data ?? []).filter((r) =>
+            [r.number, r.client_name].some((v) =>
+              v.toLocaleLowerCase("pt-BR").includes(searchText),
+            ),
+          ),
+        ].slice(page * PAGE, page * PAGE + PAGE + 1);
+      }
+      return pageWithTestRows(matching, page, PAGE, async (from, to) => {
+        let q = filterCustomerMode(table("contract_register").select("*"), mode);
+        if (filter !== "todos") q = q.eq("status", filter);
+        if (term) q = q.or(`client_name.ilike.%${term}%,number.ilike.%${term}%`);
+        const { data, error } = await q
+          .order(filter === "ativo" ? "ends_on" : "created_at", { ascending: filter === "ativo" })
+          .order("proposal_id")
+          .range(from, to);
+        if (error) throw new Error(error.message);
+        return data as ContractRecord[];
+      });
     },
   });
 
+  const selectedDemo = examples.find((o) => o.source.id === selected);
   const current = filter === "propostas" ? queue : list;
   const hasNext = (current.data?.length ?? 0) > PAGE;
   const totalContracts = Object.entries(counts.data ?? {})
@@ -151,10 +216,10 @@ function Contracts() {
 
       <nav
         aria-label="Etapas dos contratos"
-        className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+        className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7"
       >
         {stages.map(({ key, label }) => {
-          const n = counts.data?.[key];
+          const n = key === "entrega" ? pendingIds.length : counts.data?.[key];
           const active = filter === key;
           const attention = key === "propostas" && !!n;
           return (
@@ -171,8 +236,14 @@ function Contracts() {
               )}
             >
               <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className={cn("size-2 rounded-full", statusTone[key].dot)} aria-hidden />
-                <span className="truncate">{label}</span>
+                <span
+                  className={cn(
+                    "size-2 rounded-full",
+                    (key === "entrega" ? statusTone.propostas : statusTone[key]).dot,
+                  )}
+                  aria-hidden
+                />
+                <span className="leading-tight">{label}</span>
               </span>
               <span className="mt-1 block text-2xl font-semibold tabular-nums">
                 {n ?? (counts.isPending ? "·" : 0)}
@@ -182,6 +253,9 @@ function Contracts() {
         })}
       </nav>
 
+      {pending.isError && (
+        <p role="alert">Não foi possível consultar as fichas de entrega pendentes.</p>
+      )}
       {showQueue && (
         <QueueSection
           filter={filter}
@@ -198,7 +272,11 @@ function Contracts() {
         <section className="space-y-3" aria-labelledby="contracts-heading">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="contracts-heading" className="font-semibold">
-              {filter === "todos" ? "Todos os contratos" : statuses[filter]}
+              {filter === "todos"
+                ? "Todos os contratos"
+                : filter === "entrega"
+                  ? "Aguardando fichas de entrega"
+                  : statuses[filter]}
               {filter === "todos" && counts.data && (
                 <span className="ml-2 text-sm font-normal text-muted-foreground tabular-nums">
                   {totalContracts}
@@ -221,7 +299,11 @@ function Contracts() {
             <ul className="divide-y overflow-hidden rounded-xl border bg-card">
               {list.data.slice(0, PAGE).map((row) => (
                 <li key={row.proposal_id}>
-                  <ContractListItem row={row} onOpen={() => setSelected(row.proposal_id)} />
+                  <ContractListItem
+                    row={row}
+                    pendingDelivery={pendingIds.includes(row.proposal_id)}
+                    onOpen={() => setSelected(row.proposal_id)}
+                  />
                 </li>
               ))}
             </ul>
@@ -247,7 +329,24 @@ function Contracts() {
         </div>
       )}
 
-      <ContractSheet id={selected} onOpenChange={(open) => !open && setSelected(null)} />
+      <ContractSheet
+        demo={
+          selectedDemo
+            ? {
+                row: demoContract(selectedDemo),
+                action: (
+                  <DemoDeliveryDetails
+                    order={selectedDemo}
+                    contract
+                    onClose={() => setSelected(null)}
+                  />
+                ),
+              }
+            : undefined
+        }
+        id={selected}
+        onOpenChange={(open) => !open && setSelected(null)}
+      />
       {pdfPreviewDialog}
     </main>
   );
@@ -365,7 +464,15 @@ function nextStep(r: ContractRecord) {
   }
 }
 
-function ContractListItem({ row: r, onOpen }: { row: ContractRecord; onOpen: () => void }) {
+function ContractListItem({
+  row: r,
+  onOpen,
+  pendingDelivery,
+}: {
+  row: ContractRecord;
+  onOpen: () => void;
+  pendingDelivery: boolean;
+}) {
   const step = nextStep(r);
   const signed = signatureCount(r);
   return (
@@ -378,6 +485,12 @@ function ContractListItem({ row: r, onOpen }: { row: ContractRecord; onOpen: () 
         <p className="font-mono text-xs text-muted-foreground">Contrato {r.number}</p>
         <p className="truncate font-medium">{r.client_name}</p>
         <p className="truncate text-sm text-muted-foreground">{r.subject}</p>
+        {pendingDelivery && (
+          <span className="mt-2 inline-flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            <Truck className="size-4 shrink-0" aria-hidden />
+            Preparar ficha de entrega
+          </span>
+        )}
       </div>
       <div className="col-start-1 row-start-2 flex min-w-0 flex-col items-start gap-1 sm:col-start-2 sm:row-start-1">
         <StatusBadge status={r.status} row={r} />
@@ -397,7 +510,18 @@ function ContractListItem({ row: r, onOpen }: { row: ContractRecord; onOpen: () 
             {signed} de 2 assinaturas
           </span>
         )}
-        {step && <p className={cn("text-xs sm:text-sm", step.strong ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>{step.text}</p>}
+        {step && (
+          <p
+            className={cn(
+              "text-xs sm:text-sm",
+              step.strong
+                ? "font-medium text-amber-700 dark:text-amber-400"
+                : "text-muted-foreground",
+            )}
+          >
+            {step.text}
+          </p>
+        )}
       </div>
       <ChevronRight
         className="col-start-2 row-start-1 row-span-2 size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 sm:col-start-3 sm:row-span-1"

@@ -1,3 +1,6 @@
+import {useDataSource} from "@/hooks/use-data-source";
+import {matchesCustomerMode} from "@/lib/test-customers";
+import { PriceNoteField } from "@/components/proposals/PriceNoteField";
 import { DestinationPackageEditor } from "@/components/proposals/DestinationPackageEditor";
 /**
  * Criar ou editar uma proposta (RESD nnn/aa).
@@ -98,6 +101,10 @@ function ProposalEditorRoute() {
   const { draft } = Route.useSearch();
   const id = proposalId === "nova" ? draft : proposalId;
   const current = useProposal(id ?? null);
+  const mode = useDataSource()?.mode ?? "real";
+  if ((current.data && !matchesCustomerMode(current.data.client_name,mode)) ||
+      (mode === "test" && proposalId === "nova" && !current.data))
+    return <p className="p-6">Esta proposta não faz parte dos dados selecionados.</p>;
   return user ? <ProposalEditorPage key={[user.id, id, current.data?.status ?? "rascunho"].join(":")} userId={user.id} existing={current} /> : null;
 }
 
@@ -194,6 +201,9 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
       <span className="text-sm">Exigir uma caçamba para cada tipo de resíduo (não misturar)</span>
     </label>
   );
+
+  const priceNoteField = <PriceNoteField value={form.content.price_note} onChange={(price_note) =>
+    waste ? setWaste({price_note}) : setConsulting({price_note})} />;
 
   const onClientName = (name: string) => {
     const match = clientSuggestions.get(name.trim().toLocaleLowerCase("pt-BR"));
@@ -383,11 +393,13 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
 
               {standbyOnly && <Card title="Fretes" description="Informe o valor de cada frete ou deixe em branco para indicar “A combinar”.">
                 <FreightsEditor items={waste.freights ?? []} onChange={freights => setWaste({ freights })} disabled={locked} />
+                {priceNoteField}
               </Card>}
               {!standbyOnly && <Card title={waste.destination_package ? destinationPackageLabel : "Preços"} description={waste.destination_package ? undefined : "Cada grupo vira uma tabela no PDF. Deixe o valor em branco para sair “A combinar”."}>
                 {waste.destination_package
                   ? <DestinationPackageEditor groups={waste.groups} onChange={(groups) => setWaste({ groups })} />
                   : <PriceGroupsEditor groups={waste.groups} onChange={(groups) => setWaste({ groups })} disabled={locked} />}
+                <div className="mt-4">{priceNoteField}</div>
                 {form.template === "residuos_cacamba" && (
                   <div className="mt-4 grid gap-3 border-t pt-4">
                     {rentalPeriodField}
@@ -451,6 +463,7 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
               <Card title="Condições comerciais">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Mensalidade"><MoneyInput value={consulting.monthly_price} onChange={(monthly_price) => setConsulting({ monthly_price })} placeholder="A combinar" /></Field>
+                  <div className="sm:col-span-2">{priceNoteField}</div>
                   <Field label="Vigência">
                     <div className="flex items-center gap-1.5">
                       <Input type="number" min={1} inputMode="numeric" value={consulting.term_months} onChange={(e) => setConsulting({ term_months: Math.max(1, Number.parseInt(e.target.value, 10) || 1) })} className="tabular-nums" />

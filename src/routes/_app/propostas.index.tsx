@@ -1,3 +1,5 @@
+import {useDataSource} from "@/hooks/use-data-source";
+import {matchesCustomerMode} from "@/lib/test-customers";
 /**
  * Propostas comerciais: lista com controle de situação (rascunho, aguardando
  * resposta, aprovadas, recusadas), busca e atalhos para PDF e respostas.
@@ -46,12 +48,13 @@ const matches = (view: View, s: DisplayStatus) => view === "all" || view === s |
 function ProposalsPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const mode=useDataSource()?.mode ?? "real";
   const query = useProposals();
   const { previewPdf, sharePdf, pdfBusy, pdfDialog } = useProposalPdf();
   const [view, setView] = useState<View>("all");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<{ p: Proposal; s: ProposalStatus } | null>(null);
-  const proposals = useMemo(() => query.data ?? [], [query.data]);
+  const proposals = useMemo(() => (query.data ?? []).filter(p=>matchesCustomerMode(p.client_name,mode)), [query.data, mode]);
 
   const counts = useMemo(() => {
     const c: Record<View, number> = { all: proposals.length, rascunho: 0, enviada: 0, vencida: 0, aprovada: 0, recusada: 0 };

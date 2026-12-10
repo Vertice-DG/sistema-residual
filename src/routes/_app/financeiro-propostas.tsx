@@ -1,3 +1,7 @@
+import {filterCustomerMode} from "@/lib/test-customers";
+import {useDataSource} from "@/hooks/use-data-source";
+import {ReceiptList} from "@/components/receitas/ContractRevenue";
+import { ContractSources } from "@/components/receitas/ContractSources";
 import { standbyClause } from "@/lib/proposals";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -33,15 +37,16 @@ type Bill = Proposal & {
 export const Route = createFileRoute("/_app/financeiro-propostas")({ component: Finance });
 function Finance() {
   const { user } = useAuth();
+  const mode=useDataSource()?.mode ?? "real";
+  const [portal,setPortal]=useState(false);
   const [page, setPage] = useState(0);
   const list = useQuery({
-    queryKey: ["approved-billing", user?.id, page],
+    queryKey: ["approved-billing", user?.id,mode, page],
     refetchOnMount: "always",
     refetchInterval: 15000,
     staleTime: 0,
     queryFn: async () => {
-      const { data, error } = await table("approved_billing")
-        .select("*")
+      const { data, error } = await filterCustomerMode(table("approved_billing").select("*"),mode)
         .order("year", { ascending: false })
         .order("number", { ascending: false })
         .range(page * 25, page * 25 + 25);
@@ -50,8 +55,11 @@ function Finance() {
     },
   });
   return (
-    <main className="mx-auto max-w-5xl space-y-5 p-4 md:p-8">
-      <h1 className="text-2xl font-bold">Receitas</h1>
+    <main className="mx-auto max-w-[1500px] space-y-5 p-4 sm:p-6">
+      <h1 className="text-3xl font-bold">Receitas</h1>
+      {mode!=="real" && <Button variant="outline" onClick={()=>setPortal(!portal)}>{portal?"Voltar às receitas":"Ver como cliente de teste"}</Button>}
+      {user && (portal && mode!=="real"?<ReceiptList scope="demo-dec10" clientOnly/>:<ContractSources scope={user.id} mode={mode}/>)}
+      <details><summary className="cursor-pointer font-semibold">Conferência de retiradas</summary>
       <section className="space-y-4" aria-label="Receitas">
         {list.isLoading ? (
           "Carregando propostas aprovadas…"
@@ -78,7 +86,7 @@ function Finance() {
             </Button>
           )}
         </div>
-      </section>
+      </section></details>
     </main>
   );
 }

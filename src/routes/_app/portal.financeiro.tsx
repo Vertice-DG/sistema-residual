@@ -1,3 +1,6 @@
+import { ActiveClientContracts } from "@/components/receitas/ActiveClientContracts";
+import { DOCUMENTS_ONLY } from "@/lib/app-mode";
+import { ReceiptList } from "@/components/receitas/ContractRevenue";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
@@ -15,7 +18,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-export const Route = createFileRoute("/_app/portal/financeiro")({ component: ClientFinancePage });
+export const Route = createFileRoute("/_app/portal/financeiro")({ component: PortalFinance });
+
+function PortalFinance(){
+  const {user,isClient}=useAuth();
+  if (DOCUMENTS_ONLY && isClient && user) return <main className="mx-auto max-w-4xl space-y-4 p-5"><h1 className="text-2xl font-bold">Financeiro</h1><ActiveClientContracts/><ReceiptList scope={user.id} clientOnly/></main>;
+  return <ClientFinancePage/>;
+}
 
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const initialForm = { description: "", amount: "", dueDate: "", paymentMethod: "pix", paymentLink: "", pixKey: "" };

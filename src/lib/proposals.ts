@@ -63,6 +63,7 @@ export type WasteContent = {
   billing: "por_servico" | "mensal";
   payment_terms?: string;
   due_days: number;
+  price_note?: string;
   extra_notes: string;
 };
 
@@ -75,6 +76,7 @@ export type ConsultingContent = {
   term_months: number;
   due_days: number;
   adjustment_index: string;
+  price_note?: string;
   extra_notes: string;
 };
 

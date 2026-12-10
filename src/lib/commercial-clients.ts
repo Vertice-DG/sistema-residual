@@ -1,3 +1,5 @@
+import { useDataSource } from "@/hooks/use-data-source";
+import {matchesCustomerMode} from "./test-customers";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -30,9 +32,10 @@ export async function commercialRpc<T>(name: string, args: Record<string, unknow
   return data as T;
 }
 export function useCommercialClients() {
+  const mode=useDataSource()?.mode ?? "real";
   const { user } = useAuth();
   return useQuery({
-    queryKey: ["commercial-clients", user?.id],
+    queryKey: ["commercial-clients", user?.id, mode],
     queryFn: async () => {
       const result: Customer[] = [];
       for (let start = 0; ; start += 500) {
@@ -42,7 +45,7 @@ export function useCommercialClients() {
           .order("id")
           .range(start, start + 499);
         if (error) throw new Error(error.message);
-        result.push(...data);
+        result.push(...(data as Customer[]).filter(c=>matchesCustomerMode(c.legal_name || c.name,mode)));
         if (data.length < 500) return result;
       }
     },

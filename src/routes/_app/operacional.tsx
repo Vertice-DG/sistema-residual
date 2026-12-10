@@ -1,3 +1,6 @@
+import { localDeliveryRows } from "@/lib/contract-delivery";
+import { ContractDeliveryPreview } from "@/components/operations/ContractDeliveryPreview";
+import { filterCustomerMode } from "@/lib/test-customers";
 import { OperationalOrder, type EquipmentOrder } from "@/components/operations/OperationalOrder";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -5,6 +8,10 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
+import { useDataSource } from "@/hooks/use-data-source";
+import { demoOrders, loadDemoOrder } from "@/lib/demo-orders";
+import { deliveryAddress, type DeliveryPlan } from "@/lib/delivery-review";
+import { DemoDeliveryDetails } from "@/components/operations/DemoDeliveryDetails";
 import { table } from "@/lib/company";
 import { MapPin, ChevronRight, ArrowLeft } from "lucide-react";
 import { proposalCode, shortDate } from "@/lib/proposals";
@@ -33,25 +40,122 @@ function OrderWorkspace({ delivery }: { delivery: boolean }) {
     [page, setPage] = useState(0),
     [all, setAll] = useState(false),
     [selected, setSelected] = useState<EquipmentOrder | null>(null);
+  const mode = useDataSource()?.mode ?? "real";
+  const [testOrders] = useState(demoOrders);
+  const examples = mode === "real" ? [] : testOrders;
+  const [previousMode, setPreviousMode] = useState(mode);
+  if (previousMode !== mode) {
+    setPreviousMode(mode);
+    setPage(0);
+    setSelected(null);
+  }
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(
     new Date(),
   );
-  const queue = useQuery({
-    queryKey: ["operational-queue", user?.id, delivery, page, all, today],
+  const local = useQuery({
+    queryKey: ["operational-queue", "local", user?.id, mode, delivery, all, today],
+    enabled: delivery && mode !== "real",
     staleTime: 0,
     refetchOnMount: "always",
     refetchInterval: 15000,
     queryFn: async () => {
-      let query = table("delivery_workspace").select("*");
+      const demo: EquipmentOrder[] = [];
+      if (delivery) {
+        const records = await Promise.all(examples.map(loadDemoOrder));
+        records.forEach(({ plan, received }, index) => {
+          if (
+            !plan ||
+            (received &&
+              !all &&
+              new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(
+                new Date(received.at),
+              ) !== today)
+          )
+            return;
+          const { source } = examples[index];
+          demo.push({
+            id: source.id,
+            number: source.number,
+            year: source.year,
+            client_name: source.client_name,
+            subject: "Destinação de resíduos classe I",
+            issued: true,
+            revision: 1,
+            service_address: deliveryAddress(plan),
+            equipment: plan.equipment,
+            site: null,
+            residue: null,
+            delivered: !!received,
+            delivery_day: plan.date,
+            exchange_price: null,
+          });
+        });
+        demo.sort((a, b) => Number(a.delivered) - Number(b.delivered));
+      }
+      return demo;
+    },
+  });
+  const demo = delivery && mode !== "real" ? (local.data ?? []) : [];
+  const start = page * pageSize,
+    end = start + pageSize;
+  const localPage = demo.slice(start, end + 1);
+  const queue = useQuery({
+    queryKey: [
+      "operational-queue",
+      "stored",
+      user?.id,
+      mode,
+      delivery,
+      page,
+      all,
+      today,
+      demo.length,
+    ],
+    enabled: (!delivery || mode === "real" || !local.isPending) && end >= demo.length,
+    refetchInterval: 15000,
+    refetchOnMount: "always",
+    queryFn: async () => {
+      const from = Math.max(0, start - demo.length),
+        to = end - demo.length;
+      if (import.meta.env.DEV) {
+        const rows: EquipmentOrder[] = [];
+        for (let offset = 0; ; offset += 200) {
+          const { data, error } = await filterCustomerMode(
+            table("delivery_workspace").select("*"),
+            mode,
+          )
+            .order("id")
+            .range(offset, offset + 199);
+          if (error) throw error;
+          rows.push(...data);
+          if (data.length < 200) break;
+        }
+        return (await localDeliveryRows(rows))
+          .filter((r) => (delivery ? all || !r.delivered || r.delivery_day === today : r.delivered))
+          .sort(
+            (a, b) =>
+              Number(a.delivered) - Number(b.delivered) || b.year - a.year || b.number - a.number,
+          )
+          .slice(from, to + 1);
+      }
+      let query = filterCustomerMode(table("delivery_workspace").select("*"), mode);
       if (delivery && !all) query = query.or("delivered.eq.false,delivery_day.eq." + today);
       if (!delivery) query = query.eq("delivered", true);
       const { data, error } = await query
         .order("delivered")
         .order("year", { ascending: false })
         .order("number", { ascending: false })
-        .range(page * pageSize, (page + 1) * pageSize);
+        .range(from, to);
       if (error) throw error;
-      return data as EquipmentOrder[];
+      return data.map((row: EquipmentOrder & { delivery_plan?: DeliveryPlan }) =>
+        row.delivery_plan && !row.delivered
+          ? {
+              ...row,
+              service_address: deliveryAddress(row.delivery_plan),
+              equipment: row.delivery_plan.equipment,
+            }
+          : row,
+      ) as EquipmentOrder[];
     },
   });
   // Preserve the current form when another proposal arrives or the queue reorders.
@@ -62,8 +166,14 @@ function OrderWorkspace({ delivery }: { delivery: boolean }) {
     setSelected(null);
     setPage(n);
   }
-  const rows = queue.data?.slice(0, pageSize) ?? [];
+  const pageRows = [...localPage, ...(queue.data ?? [])];
+  const rows = pageRows.slice(0, pageSize);
   const options = selected && !rows.some((o) => o.id === selected.id) ? [selected, ...rows] : rows;
+  const selectedDemo = examples.find((o) => o.source.id === selected?.id);
+  if (delivery && selectedDemo)
+    return <DemoDeliveryDetails order={selectedDemo} onClose={() => setSelected(null)} />;
+  if (delivery && selected && "localDispatch" in selected)
+    return <ContractDeliveryPreview id={selected.id} onClose={() => setSelected(null)} />;
   if (delivery && selected)
     return (
       <section className="space-y-4 pt-2">
@@ -96,6 +206,14 @@ function OrderWorkspace({ delivery }: { delivery: boolean }) {
           </Button>
         </header>
       )}
+      {local.isError && mode !== "real" && delivery && (
+        <p role="alert">
+          Não foi possível carregar as entregas locais de teste.{" "}
+          <Button variant="outline" onClick={() => local.refetch()}>
+            Tentar novamente
+          </Button>
+        </p>
+      )}
       {queue.isError && (
         <p role="alert">
           Não foi possível carregar as fichas.{" "}
@@ -109,7 +227,7 @@ function OrderWorkspace({ delivery }: { delivery: boolean }) {
       ) : !options.length && !queue.isError ? (
         <p className="rounded-xl border p-4">
           {delivery
-            ? "Nenhuma proposta aprovada para entrega."
+            ? "Nenhuma ficha encaminhada para entrega."
             : "Nenhuma entrega concluída nesta página."}
         </p>
       ) : null}
@@ -132,7 +250,12 @@ function OrderWorkspace({ delivery }: { delivery: boolean }) {
                       "Endereço a informar"}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {[proposalCode(o), o.delivered_equipment || o.equipment]
+                    {[
+                      examples.find((example) => example.source.id === o.id)?.source
+                        .contract_number,
+                      proposalCode(o),
+                      o.delivered_equipment || o.equipment,
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
@@ -162,14 +285,14 @@ function OrderWorkspace({ delivery }: { delivery: boolean }) {
           </select>
         </label>
       )}
-      {(page > 0 || (queue.data?.length ?? 0) > pageSize) && (
+      {(page > 0 || pageRows.length > pageSize) && (
         <div className="flex gap-2">
           <Button variant="outline" disabled={!page} onClick={() => changePage(page - 1)}>
             Anterior
           </Button>
           <Button
             variant="outline"
-            disabled={(queue.data?.length ?? 0) <= pageSize}
+            disabled={pageRows.length <= pageSize}
             onClick={() => changePage(page + 1)}
           >
             Próxima

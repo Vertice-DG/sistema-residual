@@ -1,3 +1,4 @@
+import { PrepareDelivery } from "./PrepareDelivery";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -53,14 +54,16 @@ export function StatusBadge({
 /** Painel lateral com tudo o que se faz em um contrato. */
 export function ContractSheet({
   id,
+  demo,
   onOpenChange,
 }: {
   id: string | null;
+  demo?: { row: ContractRecord; action: ReactNode };
   onOpenChange: (open: boolean) => void;
 }) {
   const row = useQuery({
     queryKey: ["contract-register", "one", id],
-    enabled: !!id,
+    enabled: !!id && !demo,
     refetchInterval: 15000,
     queryFn: async () => {
       const { data, error } = await table("contract_register")
@@ -74,7 +77,13 @@ export function ContractSheet({
   return (
     <Sheet open={!!id} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto p-0 sm:max-w-xl">
-        {row.isPending ? (
+        {demo ? (
+          <ContractDetails
+            row={demo.row}
+            demoAction={demo.action}
+            onRemoved={() => onOpenChange(false)}
+          />
+        ) : row.isPending ? (
           <div className="p-6 text-sm text-muted-foreground">
             <SheetTitle className="sr-only">Contrato</SheetTitle>
             Carregando contrato…
@@ -142,7 +151,15 @@ function Info({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function ContractDetails({ row: r, onRemoved }: { row: ContractRecord; onRemoved: () => void }) {
+function ContractDetails({
+  row: r,
+  onRemoved,
+  demoAction,
+}: {
+  row: ContractRecord;
+  onRemoved: () => void;
+  demoAction?: ReactNode;
+}) {
   const qc = useQueryClient(),
     { openPdfPreview, pdfPreviewDialog } = usePdfPreview();
   const [edit, setEdit] = useState(false),
@@ -230,23 +247,28 @@ function ContractDetails({ row: r, onRemoved }: { row: ContractRecord; onRemoved
         </div>
         <Progress row={r} />
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" disabled={busy} onClick={pdf}>
-            <FileText aria-hidden /> Abrir PDF
-          </Button>
-          {unsigned && (
-            <ContractAction
-              id={r.proposal_id}
-              edit
-              showIssued={openPdfPreview}
-              triggerProps={{ size: "sm", variant: "outline" }}
-            />
+          {demoAction ?? (
+            <>
+              <PrepareDelivery row={r} />
+              <Button size="sm" disabled={busy} onClick={pdf}>
+                <FileText aria-hidden /> Abrir PDF
+              </Button>
+              {unsigned && (
+                <ContractAction
+                  id={r.proposal_id}
+                  edit
+                  showIssued={openPdfPreview}
+                  triggerProps={{ size: "sm", variant: "outline" }}
+                />
+              )}
+              <Button size="sm" variant="ghost" asChild>
+                <Link to="/propostas/$proposalId" params={{ proposalId: r.proposal_id }}>
+                  <ExternalLink aria-hidden />
+                  Proposta {proposalCode({ year: r.year, number: r.proposal_number })}
+                </Link>
+              </Button>
+            </>
           )}
-          <Button size="sm" variant="ghost" asChild>
-            <Link to="/propostas/$proposalId" params={{ proposalId: r.proposal_id }}>
-              <ExternalLink aria-hidden />
-              Proposta {proposalCode({ year: r.year, number: r.proposal_number })}
-            </Link>
-          </Button>
         </div>
       </header>
 
@@ -273,7 +295,7 @@ function ContractDetails({ row: r, onRemoved }: { row: ContractRecord; onRemoved
           {r.client_cnpj && <Info label="CNPJ">{r.client_cnpj}</Info>}
         </dl>
 
-        <SignatureControl row={r} />
+        <SignatureControl row={r} readOnly={!!demoAction} />
 
         {r.status === "aguardando" && !r.starts_on && (
           <section className="space-y-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-4">

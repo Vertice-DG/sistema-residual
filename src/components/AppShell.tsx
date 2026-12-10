@@ -1,3 +1,4 @@
+import { useDataSource } from "@/hooks/use-data-source";
 /**
  * Moldura compartilhada das telas internas: menu, identidade Residual, tema e notificações.
  * Não contém regras de uma tela específica; novas áreas devem ser adicionadas em `allNav`.
@@ -133,7 +134,7 @@ export function AppShell({
     // Administradores também precisam gerenciar logins e senhas neste modo.
     if (DOCUMENTS_ONLY)
       return isClient
-        ? allNav.filter((item) => item.to === CLIENT_DOCUMENTS_PATH)
+        ? [...allNav.filter((item) => item.to === CLIENT_DOCUMENTS_PATH), { to: "/portal/financeiro", label: "Financeiro", icon: Wallet } as NavItem]
         : (
             [
               {
@@ -630,7 +631,8 @@ function PortalNavGroup({
 type FinanceNavProps = { expanded: boolean; pathname: string; onNavigate?: () => void };
 function FinanceNavGroup(props: FinanceNavProps) {
   const { user, hasPermission } = useAuth();
-  return seesPayableAlerts(user?.id, hasPermission("finance")) ? (
+  const source = useDataSource();
+  return source?.mode !== "test" && seesPayableAlerts(user?.id, hasPermission("finance")) ? (
     <AlertedFinanceNav {...props} />
   ) : (
     <FinanceNav {...props} alertCount={0} />

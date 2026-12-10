@@ -1,3 +1,4 @@
+import { locateDelivery, deliveryMap } from "@/lib/delivery-proof";
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera } from "lucide-react";
@@ -10,19 +11,6 @@ import { warehousePhoto as preparePhotoDataUrl } from "@/lib/scan-files";
 type Receipt = { id: string; captured_at: string; latitude: number; longitude: number; accuracy_m: number };
 type Upload = Receipt & { photo: string; located_at: string; proposal_id: string };
 const tableName = "operational_delivery_photos";
-
-function locate() {
-  return new Promise<GeolocationPosition>((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("Este navegador não oferece localização. Abra o sistema no navegador do celular."));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(resolve, e => reject(new Error(e.code === 1
-      ? "Permita a localização nas configurações deste site e tire a foto novamente."
-      : "O celular não conseguiu obter a localização. Confira se ela está ligada e tire a foto novamente.")),
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
-  });
-}
 
 export function DeliveryPhotos({ proposalId }: { proposalId: string }) {
   const { user } = useAuth();
@@ -64,7 +52,7 @@ export function DeliveryPhotos({ proposalId }: { proposalId: string }) {
     const at = Date.now();
     setStatus("Obtendo a localização da entrega…"); setError("");
     try {
-      const [position,photo] = await Promise.all([locate(),preparePhotoDataUrl(file)]);
+      const [position,photo] = await Promise.all([locateDelivery(),preparePhotoDataUrl(file)]);
       if (Math.abs(position.timestamp-at)>60000) throw new Error("A localização não é recente. Tire a foto novamente.");
       const { latitude, longitude, accuracy } = position.coords;
       await upload({ id: crypto.randomUUID(), proposal_id:proposalId, captured_at:new Date(at).toISOString(),
@@ -83,7 +71,7 @@ export function DeliveryPhotos({ proposalId }: { proposalId: string }) {
     {!!photos.data?.length && <ul className="divide-y">{photos.data.map(r=><li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
       <div><p className="text-sm font-medium">{new Date(r.captured_at).toLocaleString("pt-BR")}</p><p className="text-xs text-muted-foreground">Precisão estimada de {Math.round(r.accuracy_m)} m</p></div>
       <div className="flex gap-2"><Button variant="outline" size="sm" onClick={()=>setSelected(r)}>Ver foto</Button>
-        <Button asChild variant="outline" size="sm"><a href={`https://www.google.com/maps/search/?api=1&query=${r.latitude},${r.longitude}`} target="_blank" rel="noopener noreferrer">Google Maps</a></Button></div>
+        <Button asChild variant="outline" size="sm"><a href={deliveryMap(r.latitude,r.longitude)} target="_blank" rel="noopener noreferrer">Google Maps</a></Button></div>
     </li>)}</ul>}
     <Dialog open={!!selected} onOpenChange={open=>{if(!open)setSelected(null)}}><DialogContent><DialogTitle>Foto da entrega</DialogTitle>
       {image.isError ? <p role="alert">Não foi possível abrir a foto.</p> : image.data ? <img className="max-h-[70dvh] w-full object-contain" src={image.data} alt="Entrega registrada"/> : <p>Carregando foto…</p>}

@@ -11,7 +11,13 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { signatureCount, todaySaoPaulo, type ContractRecord } from "./contract-status";
 
-export function SignatureControl({ row }: { row: ContractRecord }) {
+export function SignatureControl({
+  row,
+  readOnly = false,
+}: {
+  row: ContractRecord;
+  readOnly?: boolean;
+}) {
   const qc = useQueryClient(),
     [party, setParty] = useState<"cliente" | "residual" | null>(null),
     [snapshot, setSnapshot] = useState<{ body: string; number: string } | null>(null),
@@ -50,7 +56,14 @@ export function SignatureControl({ row }: { row: ContractRecord }) {
         expected_body: snapshot.body,
       });
       setParty(null);
-      await qc.invalidateQueries({ queryKey: ["contract-register"] });
+      await Promise.all(
+        [
+          "contract-register",
+          "pending-contract-deliveries",
+          "contract-delivery",
+          "operational-queue",
+        ].map((key) => qc.invalidateQueries({ queryKey: [key] })),
+      );
       toast.success("Assinatura registrada.");
     } catch (e) {
       toast.error((e as Error).message);
@@ -88,7 +101,7 @@ export function SignatureControl({ row }: { row: ContractRecord }) {
                   {signer ? signer + " · " + shortDate(date) : "Pendente"}
                 </p>
               </div>
-              {!signer && party !== p && (
+              {!readOnly && !signer && party !== p && (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void start(p)}>
                   <PenLine aria-hidden /> Registrar
                 </Button>
@@ -97,8 +110,10 @@ export function SignatureControl({ row }: { row: ContractRecord }) {
           );
         })}
       </ul>
-      {!row.customer_signer && <ClientSignatureInvite key={row.proposal_id} id={row.proposal_id} />}
-      {party && (
+      {!readOnly && !row.customer_signer && (
+        <ClientSignatureInvite key={row.proposal_id} id={row.proposal_id} />
+      )}
+      {!readOnly && party && (
         <form
           className="grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-2"
           onSubmit={(e) => {

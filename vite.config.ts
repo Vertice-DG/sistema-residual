@@ -8,8 +8,10 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 import { appVersion, appVersionPlugin } from "./build/app-version";
 
+import { deliveryGeocoder } from "./build/delivery-geocoder";
+
 export default defineConfig({
-  vite: { define: { __JACOBY_BUILD_ID__: JSON.stringify(appVersion.id) }, plugins: [appVersionPlugin()] },
+  vite: { define: { __JACOBY_BUILD_ID__: JSON.stringify(appVersion.id) }, plugins: [appVersionPlugin(), deliveryGeocoder()] },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

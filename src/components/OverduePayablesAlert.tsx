@@ -1,3 +1,4 @@
+import { useDataSource } from "@/hooks/use-data-source";
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, CreditCard } from "lucide-react";
@@ -18,7 +19,8 @@ const plural = (count: number, one: string, many: string) => (count === 1 ? one 
 
 export function OverduePayablesAlert() {
   const { user, hasPermission } = useAuth();
-  if (!user || !seesPayableAlerts(user.id, hasPermission("finance"))) return null;
+  const source = useDataSource();
+  if (source?.mode === "test" || !user || !seesPayableAlerts(user.id, hasPermission("finance"))) return null;
   return <PayablesAlert userId={user.id} />;
 }
 

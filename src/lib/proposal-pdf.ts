@@ -438,6 +438,7 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
       );
     }
     if (only) renderFreights(c.freights);
+    if (c.price_note?.trim()) paragraph(c.price_note.trim());
     const notes: string[] = [];
     const feeClause = idleFeeClause(c.idle_fee);
     if (!only && c.rental_days) notes.push(`O período de locação da caçamba é de ${c.rental_days} dias.`);
@@ -576,13 +577,17 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
       });
     }
     y += 24;
+    if (c.price_note?.trim()) {
+      renderFreights(c.freights);
+      paragraph(c.price_note.trim());
+    }
     bullets([
       `Pagamento: faturamento mensal, com vencimento em ${c.due_days} dias após a emissão da nota fiscal.`,
       `Vigência: ${c.term_months} ${c.term_months === 1 ? "mês" : "meses"}.`,
       `Reajuste: anual, a contar da data-base da proposta ou conforme o contrato, pelo índice ${c.adjustment_index || "IPCA"}.`,
     ]);
 
-    renderFreights(c.freights);
+    if (!c.price_note?.trim()) renderFreights(c.freights);
     heading("Serviços e custos de terceiros");
     paragraph(
       "Não estão incluídos no valor de gerenciamento os custos cobrados por terceiros, tais como taxas de órgãos ambientais, análises laboratoriais, ensaios, laudos, elaboração de licenças, PGRS, transporte, tratamento, reciclagem, coprocessamento, incineração, disposição em aterro, armazenamento temporário, embalagens, equipamentos e serviços emergenciais de terceiros. Quando necessário, a RESIDUAL solicitará cotações e as submeterá à aprovação prévia da CONTRATANTE.",

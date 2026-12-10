@@ -1,3 +1,5 @@
+import { SupplierNotes, ExpenseImport } from "@/components/receitas/SupplierNotes";
+import { useAuth } from "@/hooks/use-auth";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
@@ -75,6 +77,7 @@ export function EnterpriseFinance({
   embedded?: boolean;
   focus?: "overdue" | "urgent";
 }) {
+  const { user } = useAuth();
   const payable = kind === "payable";
   const accounts = useFinanceAccounts();
   const recurring = useFinanceRecurrences();
@@ -222,7 +225,7 @@ export function EnterpriseFinance({
     receiptDetails.save.isPending;
   const fail = (e: unknown) =>
     toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
-  const newAccount = () =>
+  const newAccount = (initial?: Partial<Draft>) =>
     setDraft({
       requestId: crypto.randomUUID(),
       paymentMode: "single",
@@ -236,6 +239,7 @@ export function EnterpriseFinance({
       due_on: today,
       notes: "",
       kind,
+      ...initial,
     });
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -450,11 +454,15 @@ export function EnterpriseFinance({
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PeriodFilter value={period} onChange={setPeriod} />
-        <Button onClick={newAccount}>
+        <Button onClick={() => newAccount()}>
           <Plus className="mr-2 h-4 w-4" />
           {payable ? "Nova Despesa" : "Nova conta a receber"}
         </Button>
       </div>
+      {payable && user && <SupplierNotes scope={user.id} onBill={(n,f)=>newAccount({
+        description:n.description,counterparty:n.counterparty,value:n.value,due_on:n.due_on || today,
+        files:[f],notes:"Nota de "+n.kind.toLowerCase()+" · "+n.description+" · Ref. "+n.id
+      })}/>}
       {payable && (
         <div className="flex flex-wrap gap-2" aria-label="Filtros rápidos de contas a pagar">
           {(
@@ -832,6 +840,13 @@ export function EnterpriseFinance({
           </DialogDescription>
           {draft && (
             <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
+              {payable && !draft.old && <div className="sm:col-span-2"><ExpenseImport label="Ler boleto para conferir os campos" onFile={(file,fields)=>{
+                setDraft(current => current && current.requestId === draft.requestId ? {...current,
+                  description:current.description || fields.description || file.name,counterparty:current.counterparty || fields.counterparty || "",
+                  value:fields.value || current.value,due_on:fields.due_on || current.due_on,
+                  files:[...(current.files ?? []),file]} : current);
+              }}/></div>}
+
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="finance-description">Descrição</Label>
                 <Input
@@ -1072,16 +1087,17 @@ export function EnterpriseFinance({
               </div>
               {draft.kind === "payable" && !draft.old && (
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="finance-new-attachments">Anexos (até 15 MB por arquivo)</Label>
+                  <Label htmlFor="finance-new-attachments">Notas e boletos anexados (até 15 MB por arquivo)</Label>
                   <Input
                     id="finance-new-attachments"
                     type="file"
                     multiple
                     disabled={busy}
                     onChange={(event) =>
-                      setDraft({ ...draft, files: Array.from(event.currentTarget.files || []) })
+                      setDraft({ ...draft, files: [...draft.files ?? [], ...Array.from(event.currentTarget.files || [])] })
                     }
                   />
+                  {draft.files?.map((f,i)=><div className="flex items-center gap-2 text-sm" key={i}>{f.name}<Button size="sm" variant="ghost" type="button" onClick={()=>setDraft({...draft,files:draft.files?.filter((_,j)=>j!==i)})}>Remover</Button></div>)}
                 </div>
               )}
               <div className="flex justify-end gap-2 sm:col-span-2">

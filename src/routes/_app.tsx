@@ -5,6 +5,8 @@ import { AppShell } from "@/components/AppShell";
 import { ClientImpersonationBanner } from "@/components/ClientImpersonationBanner";
 import { useQuery } from "@tanstack/react-query";
 import { getClientIsoWorkspaceId, isoRemoteEnabled } from "@/lib/iso-remote";
+import { DataSourceProvider } from "@/hooks/use-data-source";
+import { DataSourceView, reviewTabs } from "@/components/DataSourceView";
 import { IsoShell } from "@/components/iso/IsoShell";
 import {
   CLIENT_DOCUMENTS_PATH,
@@ -22,9 +24,10 @@ export const Route = createFileRoute("/_app")({
 });
 
 function AppLayout() {
-  const { user, loading, isAdmin, isClient, hasPermission } = useAuth();
+  const { user, session, profile, loading, isAdmin, isClient, hasPermission } = useAuth();
   const search = useRouterState({ select: (state) => state.location.search }) as {
     aba?: string;
+    demonstracao?: string | number;
     authorization_id?: string;
   };
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -65,7 +68,7 @@ function AppLayout() {
   if (DOCUMENTS_ONLY) {
     if (
       isClient
-        ? pathname !== CLIENT_DOCUMENTS_PATH
+        ? pathname !== CLIENT_DOCUMENTS_PATH && pathname !== "/portal/financeiro"
         : !isAllowedInternalPath(pathname) && !(isAdmin && pathname === "/users")
     )
       return <Navigate to={isClient ? CLIENT_DOCUMENTS_PATH : DOCUMENTS_PATH} replace />;
@@ -130,11 +133,17 @@ function AppLayout() {
         <ClientImpersonationBanner />
       </>
     );
-  return (
+  const reviewTab = pathname.startsWith("/propostas/") ? "Detalhe da proposta" : reviewTabs.get(pathname);
+  const canSelectSource = !isClient && session?.user.id === user.id && profile?.id === user.id &&
+    profile.email?.trim().toLowerCase() === "residual@master.com";
+  const workspace = (
     <AppShell showClientIso={isClient && Boolean(clientIsoId)}>
       <OverduePayablesAlert />
-      <Outlet />
+      <DataSourceView tab={reviewTab}><Outlet /></DataSourceView>
       <ClientImpersonationBanner />
     </AppShell>
   );
+  return canSelectSource && !pathname.startsWith("/portal/") ? (
+    <DataSourceProvider key={user.id} accountId={user.id} demoLink={String(search.demonstracao) === "1"}>{workspace}</DataSourceProvider>
+  ) : workspace;
 }
