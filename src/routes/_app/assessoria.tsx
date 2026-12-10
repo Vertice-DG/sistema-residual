@@ -326,6 +326,18 @@ function ReportPanel({
     month = filter.mes ?? (crossFilter ? 0 : 12),
     matching = (e: AdvisoryEntry) =>
       !crossFilter || matchesEntryFilter(e, report, { ...filter, mes: undefined }, today);
+  // Vindo de um toque no painel, a tela já abre na lista filtrada.
+  const arrivedFiltered = useRef(crossFilter || !!filter.mes);
+  useEffect(() => {
+    if (!arrivedFiltered.current) return;
+    // A restauração de rolagem do roteador volta ao topo logo após a troca de
+    // tela; a rolagem até a lista acontece depois dela.
+    const timer = window.setTimeout(
+      () => document.getElementById("lancamentos")?.scrollIntoView({ block: "start" }),
+      150,
+    );
+    return () => window.clearTimeout(timer);
+  }, []);
   const active = entries.filter((e) => !e.deleted_at),
     months = new Set(active.map((e) => e.month)),
     inMonth = entries.filter(
@@ -396,7 +408,11 @@ function ReportPanel({
         ))}
       </div>
       {tab === "entries" && (
-        <section className="space-y-4" aria-label="Lançamentos mensais">
+        <section
+          id="lancamentos"
+          className="scroll-mt-16 space-y-4"
+          aria-label="Lançamentos mensais"
+        >
           <MonthBar
             month={month}
             counts={MONTHS.map(

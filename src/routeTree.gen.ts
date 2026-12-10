@@ -38,6 +38,7 @@ import { Route as AppIntegracoesChatgptRouteImport } from './routes/_app/integra
 import { Route as AppIsoRouteImport } from './routes/_app/iso'
 import { Route as AppNotesRouteImport } from './routes/_app/notes'
 import { Route as AppOperacionalRouteImport } from './routes/_app/operacional'
+import { Route as AppPainelRouteImport } from './routes/_app/painel'
 import { Route as AppRelatoriosFinanceirosRouteImport } from './routes/_app/relatorios-financeiros'
 import { Route as AppReportsRouteImport } from './routes/_app/reports'
 import { Route as AppResiduosRouteImport } from './routes/_app/residuos'
@@ -223,6 +224,11 @@ const AppNotesRoute = AppNotesRouteImport.update({
 const AppOperacionalRoute = AppOperacionalRouteImport.update({
   id: '/operacional',
   path: '/operacional',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPainelRoute = AppPainelRouteImport.update({
+  id: '/painel',
+  path: '/painel',
   getParentRoute: () => AppRoute,
 } as any)
 const AppRelatoriosFinanceirosRoute =
@@ -457,6 +463,7 @@ export interface FileRoutesByFullPath {
   '/iso': typeof AppIsoRouteWithChildren
   '/notes': typeof AppNotesRoute
   '/operacional': typeof AppOperacionalRoute
+  '/painel': typeof AppPainelRoute
   '/relatorios-financeiros': typeof AppRelatoriosFinanceirosRoute
   '/reports': typeof AppReportsRoute
   '/residuos': typeof AppResiduosRoute
@@ -526,6 +533,7 @@ export interface FileRoutesByTo {
   '/iso': typeof AppIsoRouteWithChildren
   '/notes': typeof AppNotesRoute
   '/operacional': typeof AppOperacionalRoute
+  '/painel': typeof AppPainelRoute
   '/relatorios-financeiros': typeof AppRelatoriosFinanceirosRoute
   '/reports': typeof AppReportsRoute
   '/residuos': typeof AppResiduosRoute
@@ -597,6 +605,7 @@ export interface FileRoutesById {
   '/_app/iso': typeof AppIsoRouteWithChildren
   '/_app/notes': typeof AppNotesRoute
   '/_app/operacional': typeof AppOperacionalRoute
+  '/_app/painel': typeof AppPainelRoute
   '/_app/relatorios-financeiros': typeof AppRelatoriosFinanceirosRoute
   '/_app/reports': typeof AppReportsRoute
   '/_app/residuos': typeof AppResiduosRoute
@@ -669,6 +678,7 @@ export interface FileRouteTypes {
     | '/iso'
     | '/notes'
     | '/operacional'
+    | '/painel'
     | '/relatorios-financeiros'
     | '/reports'
     | '/residuos'
@@ -738,6 +748,7 @@ export interface FileRouteTypes {
     | '/iso'
     | '/notes'
     | '/operacional'
+    | '/painel'
     | '/relatorios-financeiros'
     | '/reports'
     | '/residuos'
@@ -808,6 +819,7 @@ export interface FileRouteTypes {
     | '/_app/iso'
     | '/_app/notes'
     | '/_app/operacional'
+    | '/_app/painel'
     | '/_app/relatorios-financeiros'
     | '/_app/reports'
     | '/_app/residuos'
@@ -1062,6 +1074,13 @@ declare module '@tanstack/react-router' {
       path: '/operacional'
       fullPath: '/operacional'
       preLoaderRoute: typeof AppOperacionalRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/painel': {
+      id: '/_app/painel'
+      path: '/painel'
+      fullPath: '/painel'
+      preLoaderRoute: typeof AppPainelRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/relatorios-financeiros': {
@@ -1437,6 +1456,7 @@ interface AppRouteChildren {
   AppIsoRoute: typeof AppIsoRouteWithChildren
   AppNotesRoute: typeof AppNotesRoute
   AppOperacionalRoute: typeof AppOperacionalRoute
+  AppPainelRoute: typeof AppPainelRoute
   AppRelatoriosFinanceirosRoute: typeof AppRelatoriosFinanceirosRoute
   AppReportsRoute: typeof AppReportsRoute
   AppResiduosRoute: typeof AppResiduosRoute
@@ -1484,6 +1504,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIsoRoute: AppIsoRouteWithChildren,
   AppNotesRoute: AppNotesRoute,
   AppOperacionalRoute: AppOperacionalRoute,
+  AppPainelRoute: AppPainelRoute,
   AppRelatoriosFinanceirosRoute: AppRelatoriosFinanceirosRoute,
   AppReportsRoute: AppReportsRoute,
   AppResiduosRoute: AppResiduosRoute,

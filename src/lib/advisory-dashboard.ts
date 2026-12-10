@@ -113,6 +113,7 @@ export function buildDashboard(inputs: DashboardInput[], today: string) {
     clientName: string;
     catalogKey: string;
     residue: string;
+    cadri: string;
     used: number;
     limit: number;
     unit: string;
@@ -166,6 +167,7 @@ export function buildDashboard(inputs: DashboardInput[], today: string) {
         clientName,
         catalogKey: item.id,
         residue,
+        cadri: isBlank(item.cadri) ? "" : String(item.cadri),
         unit: String(item.unit).trim(),
         ...usage,
       });
