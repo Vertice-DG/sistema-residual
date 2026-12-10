@@ -31,6 +31,7 @@ interface Notification {
   body: string | null;
   is_read: boolean;
   created_at: string;
+  metadata?: Record<string, unknown> | null;
 }
 
 type FinancialNotices = {
@@ -83,7 +84,10 @@ function NotificationList({ finance }: { finance?: FinancialNotices }) {
   const load = async () => {
     if (!user) return;
     const notifications = () =>
-      (supabase.from("notifications") as any).select("*").eq("user_id", user.id).neq("type", "finance_due");
+      (supabase.from("notifications") as any)
+        .select("*")
+        .eq("user_id", user.id)
+        .neq("type", "finance_due");
     const [{ data: recent }, { data: unreadAssignments }] = await Promise.all([
       notifications().order("created_at", { ascending: false }).limit(30),
       notifications()
@@ -193,6 +197,12 @@ function NotificationList({ finance }: { finance?: FinancialNotices }) {
     }
     if (n.type === "document_expiry") {
       navigate({ to: "/documentos" });
+      return;
+    }
+    if (n.type === "proposal_accepted") {
+      const proposalId = String(n.metadata?.proposal_id ?? "");
+      if (proposalId) navigate({ to: "/propostas/$proposalId", params: { proposalId } });
+      else navigate({ to: "/propostas" });
       return;
     }
     if (n.task_id) {

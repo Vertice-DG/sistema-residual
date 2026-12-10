@@ -7,7 +7,8 @@ function worker(user = "account-a") {
   const handlers = {},
     shown = [],
     opened = [],
-    navigated = [];
+    navigated = [],
+    posted = [];
   let currentUser = user;
   const self = {
     registration: {
@@ -59,6 +60,7 @@ function worker(user = "account-a") {
   return {
     self,
     shown,
+    posted,
     opened,
     navigated,
     fire,
@@ -117,4 +119,26 @@ test("toque abre o destino e confere a conta novamente", async () => {
   w.switchUser("account-b");
   await w.fire("notificationclick", { notification });
   assert.equal(w.opened.length, 1);
+});
+function withWindows(w) {
+  w.self.clients.matchAll = async () => [
+    { url: "https://residual.example/painel", postMessage: (m) => w.posted.push(m) },
+    { url: "https://outro.example/", postMessage: (m) => w.posted.push({ foreign: m }) },
+  ];
+  return w;
+}
+test("push também avisa a tela aberta do sistema, sem vazar para outra conta", async () => {
+  const w = withWindows(worker());
+  await w.fire("push", { data: { json: () => payload } });
+  assert.deepEqual(JSON.parse(JSON.stringify(w.posted)), [
+    {
+      type: "residual-push",
+      title: payload.title,
+      body: payload.body,
+      url: "https://residual.example/financeiro-propostas?status=today",
+    },
+  ]);
+  const other = withWindows(worker("account-b"));
+  await other.fire("push", { data: { json: () => payload } });
+  assert.equal(other.posted.length, 0);
 });

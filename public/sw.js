@@ -44,12 +44,21 @@ self.addEventListener("push", (event) => {
       }
       // Um aparelho compartilhado não exibe dados da conta anterior após a saída.
       if (!data?.user_id || data.user_id !== (await activeUser())) return;
-      await self.registration.showNotification(String(data.title || "Residual").slice(0, 150), {
-        body: String(data.body || "").slice(0, 500),
+      const title = String(data.title || "Residual").slice(0, 150),
+        body = String(data.body || "").slice(0, 500),
+        url = appUrl(data.url);
+      // Sempre exibe pelo sistema: o iPhone cancela a inscrição de quem recebe push sem aviso.
+      await self.registration.showNotification(title, {
+        body,
         icon: appUrl("icons/icon-192.png"),
         tag: String(data.tag || "residual"),
-        data: { url: appUrl(data.url), user_id: data.user_id },
+        data: { url, user_id: data.user_id },
       });
+      // Com o sistema aberto na tela, o celular pode não mostrar o banner; a própria tela avisa.
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const w of windows)
+        if (w.url.startsWith(self.registration.scope))
+          w.postMessage({ type: "residual-push", title, body, url });
     })(),
   );
 });

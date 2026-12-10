@@ -27,6 +27,7 @@ export function allowedEndpoint(value: string) {
   }
 }
 
+const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 export function pathFor(n: {
   type: string;
   task_id: string | null;
@@ -39,8 +40,12 @@ export function pathFor(n: {
       : "/financeiro-propostas";
   }
   if (n.type === "contract_signed") return "/contratos";
+  if (n.type === "proposal_accepted") {
+    const id = String(n.metadata?.proposal_id ?? "");
+    return UUID.test(id) ? `/propostas/${id}` : "/propostas";
+  }
   if (n.type === "document_expiry" || n.type === "push_test") return "/documentos";
-  if (n.task_id && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(n.task_id))
+  if (n.task_id && UUID.test(n.task_id))
     return `/tasks/list?task=${encodeURIComponent(n.task_id)}&mine=true`;
   return "/documentos";
 }

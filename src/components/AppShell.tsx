@@ -48,6 +48,7 @@ import {
 } from "lucide-react";
 import { EnvironmentSwitch } from "@/components/EnvironmentSwitch";
 import { NotificationBell } from "@/components/NotificationBell";
+import { PushForegroundAlert } from "@/components/PushForegroundAlert";
 import { AssignmentPopup } from "@/components/AssignmentPopup";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import jacobyLogoFull from "@/assets/residual-logo-transparent.png";
@@ -232,6 +233,7 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-background">
+      <PushForegroundAlert />
       <aside
         className={`hidden shrink-0 flex-col text-sidebar-foreground transition-all duration-300 md:flex ${
           sidebarOpen ? "w-56" : "w-16 items-center"
