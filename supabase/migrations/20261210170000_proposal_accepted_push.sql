@@ -1,7 +1,7 @@
+begin;
 -- Proposta aceita: avisa administradores e quem criou a proposta, no sino e no
 -- celular (o trigger de notifications já transforma cada aviso em push).
 -- Quem registrou a aprovação não recebe aviso da própria ação.
-begin;
 
 create or replace function public.notify_proposal_accepted() returns trigger
 language plpgsql security definer set search_path = '' as $$
