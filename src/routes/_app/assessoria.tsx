@@ -47,6 +47,7 @@ import { EntryEditor } from "@/components/advisory/EntryEditor";
 import {
   matchesEntryFilter,
   parseEntryFilter,
+  validEntryFilter,
   type AlertKind,
   type EntryFilter,
 } from "@/lib/advisory-dashboard";
@@ -305,7 +306,7 @@ function ReportPanel({
   item,
   report,
   entries,
-  filter,
+  filter: rawFilter,
   onFilter,
 }: {
   item: ReportListItem;
@@ -321,6 +322,7 @@ function ReportPanel({
     qc = useQueryClient();
   // Filtros vindos do painel (resíduo, destino, CADRI, alerta) valem para o ano
   // inteiro; o mês só restringe quando também foi escolhido.
+  const filter = validEntryFilter(rawFilter, report, entries);
   const today = new Date().toLocaleDateString("sv-SE"),
     crossFilter = !!(filter.residuo || filter.destino || filter.cadri || filter.alerta),
     month = filter.mes ?? (crossFilter ? 0 : 12),

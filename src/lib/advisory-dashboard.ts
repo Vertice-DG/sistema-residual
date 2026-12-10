@@ -83,8 +83,12 @@ export function destinationKey(name: CellValue): string {
 const cadriKey = (value: CellValue) => (isBlank(value) ? "" : String(value).replace(/\D/g, ""));
 const active = (entries: AdvisoryEntry[]) => entries.filter((e) => !e.deleted_at);
 
-function cadriState(item: CatalogItem | undefined, today: string) {
-  const expiry = item ? parseCadriDate(item.cadri_expiry) : null;
+// Itens que dividem um CADRI valem pelo vencimento válido mais próximo do grupo.
+function cadriState(items: CatalogItem[], today: string) {
+  const expiry = items
+    .map((i) => parseCadriDate(i.cadri_expiry))
+    .filter((d): d is string => !!d)
+    .sort()[0];
   if (!expiry) return null;
   const days = daysBetween(today, expiry);
   return {
@@ -136,7 +140,7 @@ export function buildDashboard(inputs: DashboardInput[], today: string) {
       if (key) byCadri.set(key, [...(byCadri.get(key) ?? []), item]);
     }
     for (const [cadri, items] of byCadri) {
-      const state = cadriState(items[0], today);
+      const state = cadriState(items, today);
       if (!state?.kind) continue;
       const residues = [
         ...new Set(items.map((i) => String(i.residue ?? "").trim()).filter(Boolean)),
@@ -243,7 +247,15 @@ export function matchesEntryFilter(
   if (filter.cadri && cadriKey(item?.cadri ?? entry.fields.cadri) !== cadriKey(filter.cadri))
     return false;
   if (filter.alerta === "limite") return !!item && limitUsage(item, []) !== null;
-  if (filter.alerta) return cadriState(item, today)?.kind === filter.alerta;
+  if (filter.alerta) {
+    const key = cadriKey(item?.cadri ?? null);
+    const group = key
+      ? report.catalog.filter((c) => cadriKey(c.cadri) === key)
+      : item
+        ? [item]
+        : [];
+    return cadriState(group, today)?.kind === filter.alerta;
+  }
   return true;
 }
 
@@ -257,4 +269,35 @@ export function parseEntryFilter(search: Record<string, unknown>): EntryFilter {
   }
   if (ALERT_KINDS.includes(search.alerta as AlertKind)) filter.alerta = search.alerta as AlertKind;
   return filter;
+}
+
+// Filtros da URL só valem se existirem neste relatório; o resto é descartado
+// (sem chip "Filtrando por" para um valor inventado).
+export function validEntryFilter(
+  filter: EntryFilter,
+  report: AdvisoryReport,
+  entries: AdvisoryEntry[],
+): EntryFilter {
+  const next: EntryFilter = { ...filter };
+  if (
+    next.residuo &&
+    !report.catalog.some((c) => c.id === next.residuo) &&
+    !entries.some((e) => fold(e.fields.residue) === fold(next.residuo))
+  )
+    delete next.residuo;
+  if (
+    next.destino &&
+    !entries.some((e) => destinationKey(e.fields.destination) === destinationKey(next.destino!))
+  )
+    delete next.destino;
+  if (next.cadri) {
+    const key = cadriKey(next.cadri);
+    if (
+      !key ||
+      (!report.catalog.some((c) => cadriKey(c.cadri) === key) &&
+        !entries.some((e) => cadriKey(e.fields.cadri) === key))
+    )
+      delete next.cadri;
+  }
+  return next;
 }

@@ -13,6 +13,7 @@ const {
   buildDashboard,
   matchesEntryFilter,
   parseEntryFilter,
+  validEntryFilter,
 } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 
 const TODAY = "2026-12-10";
@@ -155,4 +156,33 @@ test("descarta filtros inválidos vindos da URL", () => {
   });
   assert.deepEqual(parseEntryFilter({ mes: "3" }), { mes: 3 });
   assert.deepEqual(parseEntryFilter({ residuo: "", destino: "x".repeat(201) }), {});
+});
+
+test("alerta de CADRI usa o vencimento válido mais próximo do grupo", () => {
+  const shared = {
+    ...report,
+    catalog: [
+      catalogItem("X", 25002664, "-", null),
+      catalogItem("Y", 25002664, "01/11/2026", null),
+    ],
+  };
+  const d = buildDashboard([{ report: shared, clientName: "P", entries: [] }], TODAY);
+  assert.equal(d.alerts.length, 1);
+  assert.equal(d.alerts[0].kind, "cadri-vencido");
+  assert.deepEqual([...d.alerts[0].catalogKeys].sort(), ["X", "Y"]);
+  const onX = entry("ex", "X", 1, 1, "ton");
+  assert.equal(matchesEntryFilter(onX, shared, { alerta: "cadri-vencido" }, TODAY), true);
+});
+
+test("ignora filtros que não existem no relatório", () => {
+  assert.deepEqual(validEntryFilter({ residuo: "xyz", mes: 3 }, report, entries), { mes: 3 });
+  assert.deepEqual(validEntryFilter({ residuo: "C" }, report, entries), { residuo: "C" });
+  assert.deepEqual(validEntryFilter({ destino: "Inexistente" }, report, entries), {});
+  assert.deepEqual(validEntryFilter({ destino: "Nova Ambiental" }, report, entries), {
+    destino: "Nova Ambiental",
+  });
+  assert.deepEqual(validEntryFilter({ cadri: "abc" }, report, entries), {});
+  assert.deepEqual(validEntryFilter({ cadri: "25.002.860" }, report, entries), {
+    cadri: "25.002.860",
+  });
 });
