@@ -14,3 +14,14 @@ test('sem permissão e excesso de tentativas não chamam IA',async()=>{for(const
 test('sugestões mantêm preço e lacunas, sem criar contrato',async()=>{const s=setup();const r=await worker.fetch(request(),s.env);assert.equal(r.status,200);assert.deepEqual((await r.json()).suggestions,result);assert.equal(s.count(),1);});
 test('resultado inválido não vira campo preenchido',async()=>{const s=setup({output:{...result,due_days:-10}});assert.equal((await worker.fetch(request(),s.env)).status,502);});
 test('origem não autorizada é bloqueada e páginas públicas continuam estáticas',async()=>{const s=setup();assert.equal((await worker.fetch(request({Origin:'https://invalid.example'}),s.env)).status,403);assert.equal(await(await worker.fetch(new Request('https://residual.app.br/assinar/'),s.env)).text(),'static');});
+test('datas inválidas e datas incompletas não viram vencimentos sugeridos',async()=>{
+ for(const [key,date] of [['starts_on','2026-02-30'],['ends_on','10/12/2027'],['first_due','2027-01']]){
+  const output=key==='first_due'?{...result,billing:{...result.billing,first_due:date}}:{...result,[key]:date};
+  const s=setup({output});assert.equal((await worker.fetch(request(),s.env)).status,502);
+ }
+});
+test('mensalidade fixa mantém primeiro vencimento e vigência, sem gerar parcela na leitura',async()=>{
+ const output={...result,starts_on:'2026-12-10',ends_on:'2027-12-10',billing:{mode:'fixed',frequency:'monthly',amount:650,first_due:'2027-01-15',method:'Boleto'}};
+ const s=setup({output}),r=await worker.fetch(request(),s.env);
+ assert.equal(r.status,200);assert.deepEqual((await r.json()).suggestions,output);
+});
