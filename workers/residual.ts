@@ -195,7 +195,7 @@ export default {
           },
           422,
         );
-      const result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+      const result = await env.AI.run("@cf/openai/gpt-oss-120b", {
         messages: [
           {
             role: "system",
@@ -240,7 +240,7 @@ ${JSON.stringify({ type: "object", properties, required: Object.keys(properties)
           },
         },
         temperature: 0,
-        max_tokens: 6500,
+        max_tokens: 12288,
       });
       const parsed = suggestions.safeParse(
         typeof result.response === "string" ? JSON.parse(result.response) : result.response,

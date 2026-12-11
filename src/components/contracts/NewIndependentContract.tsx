@@ -87,6 +87,8 @@ export function NewIndependentContract({ onCreated }: { onCreated: (id: string) 
     setSuggestions(null);
     setActive(false);
     setBillingMode("measured");
+    setFrequency("once");
+    setPaymentMethod("Boleto");
     setFixedAmount("");
     setFirstDue("");
     setStartsOn("");
@@ -102,11 +104,14 @@ export function NewIndependentContract({ onCreated }: { onCreated: (id: string) 
     setOpen(true);
   }
   async function readFile(next: File | null) {
+    setActive(false);
     setNumber("");
     setCustomerId("");
     setDetails({ ...initial(), due_days: null, term_months: null });
     setCustom(null);
     setBillingMode("measured");
+    setFrequency("once");
+    setPaymentMethod("Boleto");
     setFixedAmount("");
     setFirstDue("");
     setStartsOn("");
@@ -317,6 +322,7 @@ export function NewIndependentContract({ onCreated }: { onCreated: (id: string) 
                     type="button"
                     aria-pressed={kind === value}
                     onClick={() => {
+                      if (value === kind) return;
                       setKind(value);
                       setReviewed(false);
                       if (value === "attached")
@@ -662,8 +668,9 @@ export function NewIndependentContract({ onCreated }: { onCreated: (id: string) 
                     </div>
                   )}
                   <p className="text-xs text-muted-foreground">
-                    Registra a vigência do documento recebido. Não cria assinaturas nem cobranças
-                    automaticamente.
+                    Registra a vigência do documento recebido sem criar assinaturas. Se você
+                    informou uma cobrança fixa, as parcelas serão geradas nas datas conferidas
+                    acima; valores por medição aguardam a apuração.
                   </p>
                 </section>
               )}
