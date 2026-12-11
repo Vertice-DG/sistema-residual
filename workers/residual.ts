@@ -91,6 +91,25 @@ properties.evidence = {
     additionalProperties: false,
   },
 };
+// Workers AI uses either its legacy envelope, Chat Completions or Responses.
+// Read only the final assistant message; reasoning blocks are never returned.
+export function finalModelOutput(result: any): unknown {
+  const answer =
+    result?.response ??
+    result?.choices?.[0]?.message?.content ??
+    result?.output
+      ?.filter((item: any) => item.type === "message" && item.role === "assistant")
+      .flatMap((item: any) => item.content ?? [])
+      .filter((item: any) => item.type === "output_text")
+      .map((item: any) => item.text)
+      .join("");
+  if (typeof answer !== "string") return answer;
+  try {
+    return JSON.parse(answer);
+  } catch {
+    return undefined;
+  }
+}
 export default {
   async fetch(request: Request, env: any): Promise<Response> {
     const url = new URL(request.url);
@@ -240,16 +259,17 @@ ${JSON.stringify({ type: "object", properties, required: Object.keys(properties)
           },
         },
         temperature: 0,
-        max_tokens: 12288,
+        max_tokens: 8192,
+        reasoning_effort: "low",
       });
-      const parsed = suggestions.safeParse(
-        typeof result.response === "string" ? JSON.parse(result.response) : result.response,
-      );
+      const parsed = suggestions.safeParse(finalModelOutput(result));
       if (!parsed.success)
         return reply(
           {
             error:
               "Não foi possível organizar a leitura. Tente novamente ou preencha os campos com o PDF ao lado.",
+            code: "INVALID_CONTRACT_SUGGESTIONS",
+            fields: [...new Set(parsed.error.issues.map((issue) => issue.path.join(".")))],
           },
           502,
         );

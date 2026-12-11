@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {build} from 'esbuild';
 const {outputFiles}=await build({entryPoints:['workers/residual.ts'],bundle:true,format:'esm',platform:'node',write:false});
-const worker=(await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'))).default;
+const module=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));const worker=module.default;
 const originalFetch=global.fetch;
 const result={billing:{mode:'measured',frequency:null,amount:null,first_due:null,method:null},number:'EXT-01',client_name:'Cliente de teste',cnpj:null,subject:'Coleta',equipment:'Caçamba 15 m³',scope:'Coleta mensal',payment_terms:'10 dias após execução',due_days:10,term_months:12,starts_on:null,ends_on:null,address:null,prices:[{description:'Coleta',price:650,unit:'viagem',minimum:null}],notes:[],evidence:[{field:'Preço',quote:'Coleta: R$ 650,00 por viagem'}]};
 const request=(headers={Authorization:'Bearer test',apikey:'public'})=>{const form=new FormData();form.append('file',new File(['%PDF-'+ 'Contrato teste '.repeat(20)],'contrato.pdf',{type:'application/pdf'}));return new Request('https://residual.app.br/api/contracts/read',{method:'POST',headers,body:form});};
@@ -24,4 +24,11 @@ test('mensalidade fixa mantém primeiro vencimento e vigência, sem gerar parcel
  const output={...result,starts_on:'2026-12-10',ends_on:'2027-12-10',billing:{mode:'fixed',frequency:'monthly',amount:650,first_due:'2027-01-15',method:'Boleto'}};
  const s=setup({output}),r=await worker.fetch(request(),s.env);
  assert.equal(r.status,200);assert.deepEqual((await r.json()).suggestions,output);
+});
+
+test('formatos da IA extraem somente a resposta final, sem expor raciocínio',()=>{
+ assert.deepEqual(module.finalModelOutput({choices:[{message:{content:JSON.stringify(result)}}]}),result);
+ assert.deepEqual(module.finalModelOutput({output:[{type:'reasoning',content:[{type:'output_text',text:'private'}]},{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify(result)}]}]}),result);
+ assert.equal(module.finalModelOutput({output:[{type:'reasoning',summary:[{text:'private'}]}]}),undefined);
+ assert.equal(module.finalModelOutput({response:'not json'}),undefined);
 });
