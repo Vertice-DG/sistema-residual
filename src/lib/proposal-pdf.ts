@@ -1,5 +1,3 @@
-import { wasteScopeIntro, wasteScopeSections } from "./waste-proposal-scope";
-import { priceSets } from "@/lib/proposal-billing";
 /**
  * PDF das propostas comerciais (A4). Desenhado direto com jsPDF para sair um
  * arquivo leve, com texto selecionável, pronto para enviar pelo WhatsApp.
@@ -19,18 +17,10 @@ import {
   money,
   moneyInWords,
   proposalCode,
-  paymentTerms,
-  idleFeeClause,
-  wasteServiceDescription,
-  standbyClause,
-  standbyTitle,
-  defaultOperationalResources,
   validUntil,
-  type PriceItem,
-  type ConsultingContent,
   type ProposalFields,
-  type WasteContent,
 } from "@/lib/proposals";
+import { numberedProposalDocument, proposalClosing } from "@/lib/proposal-document";
 
 type RGB = [number, number, number];
 const GREEN: RGB = [46, 125, 50];
@@ -53,6 +43,7 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const code = proposalCode(p);
+  const closing = proposalClosing(p);
   let y = TOP_FIRST;
   let section = 0;
 
@@ -111,14 +102,16 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
   };
 
   const heading = (title: string) => {
-    ensure(16);
+    font("bold", 11, INK);
+    const lines: string[] = doc.splitTextToSize(title.toUpperCase(), CONTENT_W - 7);
+    ensure(16 + Math.max(0, lines.length - 1) * lineH(11));
     y += 3;
     section += 1;
-    font("bold", 11, GREEN);
+    color(GREEN);
     doc.text(`${section}.`, M_LEFT, y);
     color(INK);
-    doc.text(title.toUpperCase(), M_LEFT + 7, y);
-    y += 2.2;
+    lines.forEach((line, i) => doc.text(line, M_LEFT + 7, y + i * lineH(11)));
+    y += 2.2 + Math.max(0, lines.length - 1) * lineH(11);
     stroke(GREEN_LINE);
     doc.setLineWidth(0.3);
     doc.line(M_LEFT, y, M_LEFT + CONTENT_W, y);
@@ -127,10 +120,14 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
   };
 
   const subheading = (title: string) => {
-    ensure(12);
     font("bold", 10, GREEN_DARK);
-    doc.text(title, M_LEFT, y);
-    y += lineH(10) + 0.5;
+    const lines: string[] = doc.splitTextToSize(title, CONTENT_W);
+    ensure(Math.max(12, lines.length * lineH(10) + 5));
+    lines.forEach((line) => {
+      doc.text(line, M_LEFT, y);
+      y += lineH(10);
+    });
+    y += 0.5;
   };
 
   const bullets = (items: string[], size = 10) => {
@@ -177,9 +174,14 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
       y += 7.5;
     };
     // Tabelas que cabem numa página não são quebradas no meio.
+    font("bold", 9.5, GREEN_DARK);
+    const titleLines: string[] = opts.title?.trim()
+      ? doc.splitTextToSize(opts.title, CONTENT_W - pad * 2)
+      : [];
+    const titleHeight = titleLines.length ? 7.5 + (titleLines.length - 1) * lineH(9.5) : 0;
     font("normal", size);
     const estimate =
-      (opts.title ? 7.5 : 0) +
+      titleHeight +
       7.5 +
       rows.reduce(
         (sum, row) =>
@@ -195,13 +197,13 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
         0,
       );
     if (estimate <= BOTTOM - TOP_NEXT) ensure(estimate);
-    if (opts.title) {
-      ensure(7.5 + 7.5 + 9);
+    if (titleLines.length) {
+      ensure(titleHeight + 7.5 + 9);
       fill(GREEN_SOFT);
-      doc.rect(M_LEFT, y, CONTENT_W, 7.5, "F");
+      doc.rect(M_LEFT, y, CONTENT_W, titleHeight, "F");
       font("bold", 9.5, GREEN_DARK);
-      doc.text(opts.title, M_LEFT + pad, y + 5);
-      y += 7.5;
+      titleLines.forEach((line, i) => doc.text(line, M_LEFT + pad, y + 5 + i * lineH(9.5)));
+      y += titleHeight;
     } else ensure(7.5 + 9);
     header();
     rows.forEach((row, r) => {
@@ -303,24 +305,19 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
   doc.text("ASSUNTO", M_LEFT, y);
   y += lineH(11);
   paragraph(p.subject || "Proposta", { size: 12, style: "bold", c: GREEN_DARK, gap: 4 });
-  paragraph("Prezados,", { gap: 1.5 });
-
-  if (p.template === "assessoria") renderConsulting(p.content as ConsultingContent);
-  else renderWaste(p.content as WasteContent);
-  if (p.template !== "assessoria" && p.content.extra_notes?.trim()) {
-    heading("Observações");
-    paragraph(p.content.extra_notes.trim());
-  }
+  if (closing.greeting.value.trim()) paragraph(closing.greeting.value, { gap: 1.5 });
+  renderDocument();
 
   /* Aceite e assinaturas --------------------------------------------------- */
   ensure(10 + 26 + 36); // agradecimento, assinaturas e aceite ficam juntos
-  paragraph(
-    "Agradecemos a oportunidade e nos colocamos à disposição para esclarecer eventuais dúvidas.",
-    { gap: 4 },
-  );
-  font("normal", 10);
-  doc.text("Atenciosamente,", M_LEFT, y);
-  y += 14;
+  if (closing.thanks.value.trim()) paragraph(closing.thanks.value, { gap: 4 });
+  if (closing.regards.value.trim()) paragraph(closing.regards.value, { gap: 8.9 });
+  font("normal", 8.6, MUTED);
+  const acceptanceLines: string[] = closing.acceptance.value.trim()
+    ? doc.splitTextToSize(closing.acceptance.value, CONTENT_W - 10)
+    : [];
+  const acceptanceExtra = Math.max(0, acceptanceLines.length - 1) * 4.4;
+  ensure(14 + 36 + acceptanceExtra);
   const colW = (CONTENT_W - 10) / 2;
   RESIDUAL.signers.forEach((s, i) => {
     const x = M_LEFT + i * (colW + 10);
@@ -337,15 +334,11 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
   // Aceite do cliente — devolver assinado formaliza a aprovação.
   stroke(GREEN_LINE);
   doc.setLineWidth(0.4);
-  doc.roundedRect(M_LEFT, y, CONTENT_W, 34, 2, 2, "S");
+  doc.roundedRect(M_LEFT, y, CONTENT_W, 34 + acceptanceExtra, 2, 2, "S");
   font("bold", 9.5, GREEN_DARK);
   doc.text("ACEITE DO CLIENTE", M_LEFT + 5, y + 6.5);
   font("normal", 8.6, MUTED);
-  doc.text(
-    `Declaramos estar de acordo com as condições da proposta ${code}.`,
-    M_LEFT + 5,
-    y + 11.5,
-  );
+  acceptanceLines.forEach((line, index) => doc.text(line, M_LEFT + 5, y + 11.5 + index * 4.4));
   const fields = [
     ["Nome", "Cargo"],
     ["Data", "Assinatura"],
@@ -353,7 +346,7 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
   fields.forEach((pair, row) => {
     pair.forEach((label, col) => {
       const fx = M_LEFT + 5 + col * ((CONTENT_W - 10) / 2 + 2);
-      const fy = y + 20 + row * 9;
+      const fy = y + 20 + acceptanceExtra + row * 9;
       stroke([170, 178, 170]);
       doc.setLineWidth(0.2);
       doc.line(fx + 17, fy, fx + (CONTENT_W - 10) / 2 - 4, fy);
@@ -372,236 +365,56 @@ export async function buildProposalPdf(p: ProposalFields): Promise<Blob> {
 
   return doc.output("blob");
 
-  /* Modelos ---------------------------------------------------------------- */
-
-  function freightRows(items: PriceItem[]) {
-    return items.map(i => [i.freightIncluded ? i.description + " (frete incluso)" : i.description, i.price == null ? "A combinar" : money(i.price), i.price == null ? "" : `por ${i.unit}`, i.minimum]);
-  }
-  function renderFreights(items: PriceItem[] = []) {
-    if(!items.length) return;
-    tableBlock([
-      { label: "Frete", w: CONTENT_W * .42 },
-      { label: "Valor", w: CONTENT_W * .2, align: "right" as const },
-      { label: "Unidade", w: CONTENT_W * .14 },
-      { label: "Faturamento mínimo", w: CONTENT_W * .24 },
-    ],freightRows(items),{title:"Fretes"});
-  }
-
-  function renderWaste(c: WasteContent) {
-    paragraph(
-      `Atendendo à sua solicitação, temos a satisfação de submeter à sua apreciação nossa proposta para execução dos serviços de ${wasteServiceDescription(c, p.template)}`,
-    );
-
-    const only = c.charge_mode === "standby";
-    if (only) {
-      heading("Escopo dos serviços");
-      paragraph("Disponibilização de carreta no local indicado pelo cliente. A diária se aplica a cada dia em que a carreta permanecer parada, sem movimentação.");
-      if (c.site.trim()) paragraph("Local de permanência: " + c.site.trim());
-      if (c.equipment.trim()) paragraph(c.equipment.trim());
-      if (c.operational_resources?.trim()) paragraph(c.operational_resources.trim());
-    } else renderWasteScope(c);
-
-    heading("Condições comerciais");
-    font("normal", 8.6, MUTED);
-    if (c.destination_package) {
-      const unit = c.groups[0].items[0].unit;
-      tableBlock([
-        {label:"Tipo de resíduo", w:CONTENT_W * 0.46},
-        ...c.groups.map(g => ({label:g.title, w:CONTENT_W * 0.54 / c.groups.length, align:"right" as const})),
-      ], c.groups[0].items.map((row, i) => [
-        row.description, ...c.groups.map(g => g.items[i].price == null ? "A combinar" : money(g.items[i].price)),
-      ]), {title:"Destinação e frete inclusos · " + (unit === "a combinar" ? "unidade a combinar" : "por " + unit)});
+  function renderDocument() {
+    for (const block of numberedProposalDocument(p)) {
+      if (block.omit) continue;
+      if (block.kind === "table") {
+        tableBlock(
+          block.columns.map((col) => ({ ...col, w: col.w * CONTENT_W })),
+          block.rows,
+          { title: block.title?.value },
+        );
+      } else if (block.kind === "investment") {
+        ensure(22);
+        fill(GREEN_SOFT);
+        doc.roundedRect(M_LEFT, y, CONTENT_W, 18, 2, 2, "F");
+        font("normal", 8.4, MUTED);
+        doc.text("INVESTIMENTO MENSAL", M_LEFT + 5, y + 6.5);
+        font("bold", 15, GREEN_DARK);
+        doc.text(block.value == null ? "A combinar" : money(block.value), M_LEFT + 5, y + 13.5);
+        if (block.value != null) {
+          font("italic", 9, MUTED);
+          doc.text(`(${moneyInWords(block.value)})`, PAGE_W - M_RIGHT - 5, y + 13.5, {
+            align: "right",
+            maxWidth: CONTENT_W * 0.55,
+          });
+        }
+        y += 24;
+      } else if (block.text.value.trim()) {
+        switch (block.kind) {
+          case "heading":
+            heading(block.text.value);
+            break;
+          case "subheading":
+            subheading([block.number, block.text.value].filter(Boolean).join("  "));
+            break;
+          case "paragraph":
+            paragraph(block.text.value, {
+              size: block.size,
+              c: block.muted ? MUTED : INK,
+              gap: block.gap,
+            });
+            break;
+          case "bullets":
+            bullets(
+              block.text.value
+                .split("\n")
+                .map((line) => line.trim())
+                .filter(Boolean),
+            );
+            break;
+        }
+      }
     }
-    if (!only && !c.destination_package) paragraph("Custo de locação, destinação e frete por coleta.", { size: 9, c: MUTED, gap: 3 });
-    const cols = [
-      { label: "Item", w: CONTENT_W * 0.42 },
-      { label: "Valor", w: CONTENT_W * 0.2, align: "right" as const },
-      { label: "Unidade", w: CONTENT_W * 0.14 },
-      { label: "Faturamento mínimo", w: CONTENT_W * 0.24 },
-    ];
-    for (const g of only || c.destination_package ? [] : c.groups) {
-      const sets = priceSets(g.items.filter(i => i.description.trim() || i.minimum.trim() || i.price != null));
-      sets.forEach((items, index) => {
-        const title = sets.length > 1 ? [g.title, "Conjunto " + (index + 1)].filter(Boolean).join(" · ") : g.title;
-        tableBlock(cols, freightRows(items), { title });
-      });
-    }
-    if (standbyClause(c)) {
-      tableBlock(
-        [
-          { label: "Serviço", w: CONTENT_W * 0.57 },
-          { label: "Valor", w: CONTENT_W * 0.26, align: "right" },
-          { label: "Unidade", w: CONTENT_W * 0.17 },
-        ],
-        [[standbyTitle, c.standby_rate == null ? "A combinar" : money(c.standby_rate), "por dia"]],
-        { title: "Permanência da carreta" },
-      );
-    }
-    if (only) renderFreights(c.freights);
-    if (c.price_note?.trim()) paragraph(c.price_note.trim());
-    const notes: string[] = [];
-    const feeClause = idleFeeClause(c.idle_fee);
-    if (!only && c.rental_days) notes.push(`O período de locação da caçamba é de ${c.rental_days} dias.`);
-    if (!only && feeClause) notes.push(feeClause);
-    if (!only && c.separate_wastes)
-      notes.push(
-        "Os resíduos não podem ser misturados: deve haver uma caçamba para cada tipo de resíduo.",
-      );
-    if (notes.length) bullets(notes);
-
-    const payment = paymentTerms(c).trim();
-    if (payment) {
-      heading("Condições de pagamento");
-      paragraph(payment);
-    }
-
-    heading("Validade");
-    paragraph(
-      `Esta proposta é válida por ${p.validity_days} dias, até ${longDate(validUntil(p))}.`,
-    );
-  }
-
-  function renderWasteScope(c: WasteContent) {
-    const n = heading("Escopo dos serviços");
-    paragraph(wasteScopeIntro);
-    wasteScopeSections.forEach((section, index) => {
-      subheading(`${n}.${index + 1}  ${section.title}`);
-      if (section.bullets) bullets(section.lines);
-      else section.lines.forEach((line) => paragraph(line));
-    });
-
-    heading("Equipamentos e recursos operacionais");
-    if (c.equipment.trim()) paragraph(c.equipment.trim());
-    const resources = (c.operational_resources ?? defaultOperationalResources).trim();
-    if (resources) paragraph(resources);
-
-    heading("Responsabilidades do contratante");
-    bullets([
-      "Disponibilizar os resíduos devidamente segregados e em condições adequadas para coleta e transporte.",
-      "Garantir que o material corresponda à classificação e às características informadas nesta proposta.",
-      "Emitir previamente o Manifesto de Transporte de Resíduos (MTR-e), por meio do SIGOR – Módulo MTR, da CETESB, quando aplicável.",
-      "Garantir condições adequadas de acesso, circulação e operação dos veículos nas dependências da unidade.",
-      "Comunicar previamente qualquer alteração nas características, quantidade ou condições de armazenamento dos resíduos.",
-    ]);
-
-    heading("Condições para execução dos serviços");
-    paragraph(
-      "As coletas serão realizadas mediante agendamento prévio, respeitando a antecedência mínima de 24 horas e a disponibilidade operacional.",
-    );
-    paragraph(
-      "No momento da coleta, os resíduos deverão estar acompanhados da documentação ambiental obrigatória, especialmente o MTR-e, emitido antecipadamente pelo contratante no sistema SIGOR, módulo MTR da CETESB, quando aplicável, além de declaração de transporte ou nota fiscal de simples remessa, conforme o caso.",
-    );
-    paragraph(
-      "Os serviços contemplam exclusivamente os resíduos descritos nesta proposta, conforme a classificação informada pelo contratante. Materiais com características diferentes das declaradas, inclusive contaminação ou mistura não prevista, dependerão de avaliação técnica e comercial específica.",
-    );
-    paragraph(
-      "A destinação será comprovada mediante emissão do respectivo Certificado de Destinação Final (CDF), após a confirmação do recebimento pela unidade receptora.",
-    );
-  }
-
-  function renderConsulting(c: ConsultingContent) {
-    heading("Apresentação");
-    paragraph(
-      "Atendendo à sua solicitação, temos a satisfação de submeter à sua apreciação nossa proposta de Assessoria Ambiental.",
-    );
-    paragraph(
-      "A Assessoria Ambiental tem a finalidade de apoiar a empresa no acompanhamento e na gestão dos aspectos mais relevantes relacionados ao meio ambiente e à sustentabilidade, adequando o modelo à atividade e à cultura de cada cliente. O serviço envolve visitas periódicas para identificar melhorias, com relatórios e indicadores que permitem reduzir riscos e impactos ambientais.",
-    );
-    paragraph(
-      "A RESIDUAL atua desde 1992 na prestação de serviços de assessoria ambiental em todo o território nacional, com equipe treinada e experiente em gerenciamento de áreas contaminadas e gestão de resíduos e efluentes.",
-    );
-
-    heading("Objetivo");
-    paragraph(
-      "Assegurar rastreabilidade, conformidade documental e controle técnico do gerenciamento de resíduos, reduzindo riscos ambientais e apoiando o atendimento às obrigações legais, às licenças, aos CADRIs, às exigências da CETESB e aos procedimentos internos da CONTRATANTE.",
-    );
-
-    const n = heading("Escopo dos serviços");
-    c.scope
-      .filter((s) => s.enabled && s.title.trim())
-      .forEach((s, i) => {
-        subheading(`${n}.${i + 1}. ${s.title.trim()}`);
-        if (s.text.trim()) paragraph(s.text.trim());
-      });
-
-    heading("Metodologia de execução");
-    bullets([
-      "Diagnóstico e implantação: levantamento inicial de resíduos, CADRIs, MTRs, CDFs, prestadores, áreas e controles existentes.",
-      "Regularização documental: atualização de cadastros e homologações e identificação de pendências.",
-      "Gestão contínua: emissão e acompanhamento de MTRs, remoções, CDFs e movimentações.",
-    ]);
-
-    const deliverables = c.deliverables.map((d) => d.trim()).filter(Boolean);
-    if (deliverables.length) {
-      heading("Entregáveis");
-      bullets(deliverables);
-    }
-
-    heading("Atendimento emergencial");
-    paragraph(
-      "Disponibilidade para suporte em situações emergenciais relacionadas à geração de resíduos ou a possíveis contaminações, orientando a CONTRATANTE quanto à segregação, acondicionamento, identificação, documentação, transporte e destinação ambientalmente adequada. Mobilizações presenciais extraordinárias ou contratação de terceiros poderão ser objeto de orçamento específico quando não abrangidas pela remuneração contratual.",
-    );
-
-    heading("Responsabilidades");
-    subheading("Da CONTRATADA");
-    bullets([
-      "Disponibilizar equipe tecnicamente capacitada.",
-      "Cumprir prazos e manter os controles atualizados.",
-      "Preservar a rastreabilidade documental.",
-      "Comunicar pendências e não conformidades.",
-      "Observar a legislação aplicável e manter sigilo das informações.",
-      "Disponibilizar os documentos e relatórios previstos.",
-    ]);
-    subheading("Da CONTRATANTE");
-    bullets([
-      "Disponibilizar as informações, os documentos e os dados de geração e movimentação necessários.",
-      "Garantir acesso às áreas e informar alterações operacionais relevantes.",
-      "Aprovar previamente orçamentos de terceiros.",
-      "Analisar e aprovar documentos quando necessário.",
-      "Comunicar ocorrências relacionadas aos resíduos.",
-    ]);
-
-    heading("Proposta comercial");
-    ensure(22);
-    fill(GREEN_SOFT);
-    doc.roundedRect(M_LEFT, y, CONTENT_W, 18, 2, 2, "F");
-    font("normal", 8.4, MUTED);
-    doc.text("INVESTIMENTO MENSAL", M_LEFT + 5, y + 6.5);
-    font("bold", 15, GREEN_DARK);
-    doc.text(c.monthly_price == null ? "A combinar" : money(c.monthly_price), M_LEFT + 5, y + 13.5);
-    if (c.monthly_price != null) {
-      font("italic", 9, MUTED);
-      doc.text(`(${moneyInWords(c.monthly_price)})`, PAGE_W - M_RIGHT - 5, y + 13.5, {
-        align: "right",
-        maxWidth: CONTENT_W * 0.55,
-      });
-    }
-    y += 24;
-    if (c.price_note?.trim()) {
-      renderFreights(c.freights);
-      paragraph(c.price_note.trim());
-    }
-    bullets([
-      `Pagamento: faturamento mensal, com vencimento em ${c.due_days} dias após a emissão da nota fiscal.`,
-      `Vigência: ${c.term_months} ${c.term_months === 1 ? "mês" : "meses"}.`,
-      `Reajuste: anual, a contar da data-base da proposta ou conforme o contrato, pelo índice ${c.adjustment_index || "IPCA"}.`,
-    ]);
-
-    if (!c.price_note?.trim()) renderFreights(c.freights);
-    heading("Serviços e custos de terceiros");
-    paragraph(
-      "Não estão incluídos no valor de gerenciamento os custos cobrados por terceiros, tais como taxas de órgãos ambientais, análises laboratoriais, ensaios, laudos, elaboração de licenças, PGRS, transporte, tratamento, reciclagem, coprocessamento, incineração, disposição em aterro, armazenamento temporário, embalagens, equipamentos e serviços emergenciais de terceiros. Quando necessário, a RESIDUAL solicitará cotações e as submeterá à aprovação prévia da CONTRATANTE.",
-    );
-
-    if (c.freights?.length) paragraph("Os fretes discriminados nesta proposta seguem os valores acima; demais custos de terceiros dependem de orçamento e aprovação.");
-    if (c.extra_notes.trim()) {
-      heading("Observações");
-      paragraph(c.extra_notes.trim());
-    }
-
-    heading("Validade");
-    paragraph(
-      `Esta proposta é válida por ${p.validity_days} dias, até ${longDate(validUntil(p))}. Após esse prazo, os valores poderão ser revisados.`,
-    );
   }
 }

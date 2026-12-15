@@ -1,5 +1,6 @@
 import {useDataSource} from "@/hooks/use-data-source";
 import {matchesCustomerMode} from "@/lib/test-customers";
+import { ProposalTextEditor } from "@/components/proposals/ProposalTextEditor";
 import { PriceNoteField } from "@/components/proposals/PriceNoteField";
 import { DestinationPackageEditor } from "@/components/proposals/DestinationPackageEditor";
 /**
@@ -124,6 +125,7 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
 
   const [form, setForm] = useState<ProposalFields | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [editorView, setEditorView] = useState<"fields" | "text">("fields");
   const [saving, setSaving] = useState(false);
   const [statusTarget, setStatusTarget] = useState<ProposalStatus | null>(null);
 
@@ -293,8 +295,14 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
         </div>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
+      <div className="mb-5 flex w-fit gap-1 rounded-xl border bg-muted/40 p-1" aria-label="Modo de edição">
+        <Button type="button" variant={editorView === "fields" ? "default" : "ghost"} size="sm" aria-pressed={editorView === "fields"} onClick={() => setEditorView("fields")}>Dados e valores</Button>
+        <Button type="button" variant={editorView === "text" ? "default" : "ghost"} size="sm" aria-pressed={editorView === "text"} onClick={() => setEditorView("text")}>Texto completo</Button>
+      </div>
+      <div className={`grid gap-5 ${editorView === "fields" ? "lg:grid-cols-[1fr_18rem]" : "xl:grid-cols-[1fr_16rem]"}`}>
         <fieldset disabled={locked} className="min-w-0 space-y-5 max-md:space-y-3">
+          {editorView === "text" ? <ProposalTextEditor proposal={form} onChange={update} onEditValues={() => { setEditorView("fields"); window.scrollTo({top: 0, behavior: "smooth"}); }} disabled={locked} /> : <>
+
           <Card title="Identificação">
             <div className="grid gap-3 sm:grid-cols-4">
               <Field label="Número" className="sm:col-span-1">
@@ -485,6 +493,7 @@ function ProposalEditorPage({ userId, existing }: { userId: string; existing: Re
           <Card title="Observações" description="Opcional. Sai em uma seção própria no PDF.">
             <Textarea rows={3} value={(form.content as WasteContent | ConsultingContent).extra_notes} onChange={(e) => (waste ? setWaste({ extra_notes: e.target.value }) : setConsulting({ extra_notes: e.target.value }))} />
           </Card>
+          </>}
         </fieldset>
 
         {/* Lateral: situação e histórico */}

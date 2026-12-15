@@ -42,7 +42,12 @@ export type PriceItem = { setId?: string; freightIncluded?: boolean; freight?: b
 export type PriceGroup = { id: string; title: string; items: PriceItem[] };
 
 export const standbyTitle = "Diária de carreta parada sem movimentação";
-export type WasteContent = {
+export type ProposalTextContent = {
+  /** Text customized only for this proposal; an empty string intentionally removes a passage. */
+  text_overrides?: Record<string, string>;
+};
+
+export type WasteContent = ProposalTextContent & {
   destination_package?: boolean;
   /** Fretes próprios da diária de carreta (os demais modelos usam os grupos). */
   freights?: PriceItem[];
@@ -68,7 +73,7 @@ export type WasteContent = {
 };
 
 export type ScopeItem = { id: string; title: string; text: string; enabled: boolean };
-export type ConsultingContent = {
+export type ConsultingContent = ProposalTextContent & {
   freights?: PriceItem[];
   scope: ScopeItem[];
   deliverables: string[];
