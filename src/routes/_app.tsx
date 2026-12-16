@@ -87,7 +87,7 @@ function AppLayout() {
     return <Navigate to={DOCUMENTS_PATH} replace />;
   if (pathname === WAREHOUSE_PATH && (isClient || !hasPermission("warehouse")))
     return <Navigate to={DOCUMENTS_PATH} replace />;
-  if (!isClient && pathname === DUMPSTERS_PATH && !hasPermission("dumpsters")) {
+  if (!isClient && pathname === DUMPSTERS_PATH && !hasPermission("dumpsters") && !(search.aba === "veiculos" && hasPermission("documents"))) {
     return <Navigate to={DOCUMENTS_PATH} replace />;
   }
   if (

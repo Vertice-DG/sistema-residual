@@ -199,6 +199,13 @@ function NotificationList({ finance }: { finance?: FinancialNotices }) {
       navigate({ to: "/documentos" });
       return;
     }
+    if (n.type === "equipment_maintenance") {
+      const equipment = String(n.metadata?.equipment_id ?? "");
+      const dumpster = String(n.metadata?.dumpster_id ?? "");
+      const valid = (id: string) => /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id);
+      navigate({ to: "/equipamentos", search: valid(equipment) ? { aba: "veiculos", manutencao: equipment } : valid(dumpster) ? { manutencao: dumpster } : {} });
+      return;
+    }
     if (n.type === "proposal_accepted") {
       const proposalId = String(n.metadata?.proposal_id ?? "");
       if (proposalId) navigate({ to: "/propostas/$proposalId", params: { proposalId } });

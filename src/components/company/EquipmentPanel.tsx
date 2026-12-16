@@ -16,6 +16,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { EquipmentMaintenance, MaintenanceButton } from "@/components/company/EquipmentMaintenance";
+import { useMaintenancePlans } from "@/hooks/use-equipment-maintenance";
+import type { MaintenanceAsset } from "@/lib/equipment-maintenance";
 
 export function EquipmentPanel({
   equipment,
@@ -23,6 +26,8 @@ export function EquipmentPanel({
   loading,
   canManage,
   onOpenDocuments,
+  maintenanceId,
+  onCloseMaintenance,
 }: {
   equipment: Equipment[];
   documents: CompanyDocument[];
@@ -30,10 +35,19 @@ export function EquipmentPanel({
   canManage: boolean;
   /** Abre a aba Documentos filtrada por este equipamento. */
   onOpenDocuments: (equipmentId: string) => void;
+  maintenanceId?: string;
+  onCloseMaintenance?: () => void;
 }) {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [dialog, setDialog] = useState<{ editing?: Equipment | null } | null>(null);
+  const [maintenance, setMaintenance] = useState<MaintenanceAsset | null>(null);
+  const plansQuery = useMaintenancePlans(canManage);
+  const assetOf = (item: Equipment): MaintenanceAsset => ({ id: item.id, type: "equipment", name: item.name, kind: item.kind, active: item.active });
+  useEffect(() => {
+    const item = equipment.find(e => e.id === maintenanceId);
+    if (item && canManage) setMaintenance(assetOf(item));
+  }, [maintenanceId, equipment, canManage]);
 
   const docsByEquipment = useMemo(() => {
     const map = new Map<string, CompanyDocument[]>();
@@ -51,7 +65,7 @@ export function EquipmentPanel({
     const extra = count ? ` Os ${plural(count, "documento")} vinculados continuam salvos, como documentos da empresa.` : "";
     if (!confirm(`Excluir o equipamento "${item.name}"?${extra}`)) return;
     const { error } = await table("company_equipment").delete().eq("id", item.id);
-    if (error) return toast.error(error.message);
+    if (error) return toast.error(error.code === "23503" ? "Este equipamento possui histórico. Edite o cadastro e marque como inativo para preservá-lo." : error.message);
     await Promise.all([qc.invalidateQueries({ queryKey: ["company-equipment"] }), qc.invalidateQueries({ queryKey: ["company-documents"] })]);
     toast.success("Equipamento excluído.");
   };
@@ -87,6 +101,7 @@ export function EquipmentPanel({
                   <div className="min-w-0 flex-1">
                     <h3 className="font-semibold leading-snug [overflow-wrap:anywhere]">{item.name}</h3>
                     <p className="text-xs text-muted-foreground">{[item.kind, item.identifier].filter(Boolean).join(" · ")}</p>
+                    {!item.active && <span className="text-xs text-muted-foreground">Inativo</span>}
                   </div>
                   {canManage && (
                     <DropdownMenu>
@@ -100,6 +115,7 @@ export function EquipmentPanel({
                   )}
                 </div>
                 {item.notes && <p className="px-4 pb-3 text-sm text-muted-foreground [overflow-wrap:anywhere]">{item.notes}</p>}
+                {canManage && <div className="mx-1 mb-2 border-t pt-1"><MaintenanceButton asset={assetOf(item)} plans={plansQuery.data ?? []} loading={plansQuery.isLoading} error={plansQuery.isError} onClick={() => setMaintenance(assetOf(item))} /></div>}
                 <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t px-4 py-2.5">
                   {overdue > 0 && <span className={`rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${STATUS.overdue.className}`}>{overdue} vencido{overdue === 1 ? "" : "s"}</span>}
                   {dueSoon > 0 && <span className={`rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${STATUS.due_soon.className}`}>{dueSoon} vence{dueSoon === 1 ? "" : "m"} em breve</span>}
@@ -120,29 +136,30 @@ export function EquipmentPanel({
         </Button>
       )}
 
-      <EquipmentDialog open={!!dialog} editing={dialog?.editing ?? null} onOpenChange={(open) => !open && setDialog(null)} />
+      <EquipmentDialog open={!!dialog} editing={dialog?.editing ?? null} onOpenChange={(open) => !open && setDialog(null)} onMaintenance={item => { setDialog(null); setMaintenance(assetOf(item)); }} />
+      {maintenance && <EquipmentMaintenance asset={maintenance} onClose={() => { setMaintenance(null); onCloseMaintenance?.(); }} />}
     </div>
   );
 }
 
-function EquipmentDialog({ open, editing, onOpenChange }: { open: boolean; editing: Equipment | null; onOpenChange: (open: boolean) => void }) {
+function EquipmentDialog({ open, editing, onOpenChange, onMaintenance }: { open: boolean; editing: Equipment | null; onOpenChange: (open: boolean) => void; onMaintenance: (item: Equipment) => void }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ name: "", kind: "Veículo", identifier: "", notes: "" });
+  const [form, setForm] = useState({ name: "", kind: "Veículo", identifier: "", notes: "", active: true });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setForm({ name: editing?.name ?? "", kind: editing?.kind ?? "Veículo", identifier: editing?.identifier ?? "", notes: editing?.notes ?? "" });
+    setForm({ name: editing?.name ?? "", kind: editing?.kind ?? "Veículo", identifier: editing?.identifier ?? "", notes: editing?.notes ?? "", active: editing?.active ?? true });
   }, [open, editing]);
 
   const save = async () => {
     if (!form.name.trim()) return toast.error("Informe o nome do equipamento.");
     setSaving(true);
-    const payload = { name: form.name.trim(), kind: form.kind, identifier: form.identifier.trim() || null, notes: form.notes.trim() || null };
+    const payload = { name: form.name.trim(), kind: form.kind, identifier: form.identifier.trim() || null, notes: form.notes.trim() || null, active: form.active };
     const { error } = editing ? await table("company_equipment").update(payload).eq("id", editing.id) : await table("company_equipment").insert(payload);
     setSaving(false);
     if (error) return toast.error(error.message);
-    await qc.invalidateQueries({ queryKey: ["company-equipment"] });
+    await Promise.all([qc.invalidateQueries({ queryKey: ["company-equipment"] }), qc.invalidateQueries({ queryKey: ["equipment-maintenance"] })]);
     toast.success(editing ? "Equipamento atualizado." : "Equipamento cadastrado.");
     onOpenChange(false);
   };
@@ -177,6 +194,7 @@ function EquipmentDialog({ open, editing, onOpenChange }: { open: boolean; editi
             <Label>Observações</Label>
             <Textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Opcional" />
           </div>
+          {editing && <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.active} onChange={e => setForm({ ...form, active: e.target.checked })} />Equipamento ativo</label><Button type="button" variant="outline" onClick={() => onMaintenance(editing)}>Manutenção preventiva</Button></div>}
         </div>
         <DialogFooter className="gap-2 max-md:sticky max-md:bottom-0 max-md:-mx-4 max-md:flex-row max-md:border-t max-md:bg-background/95 max-md:px-4 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:pt-3 max-md:backdrop-blur">
           <Button variant="outline" className="max-md:hidden" disabled={saving} onClick={() => onOpenChange(false)}>Cancelar</Button>

@@ -40,6 +40,10 @@ export function pathFor(n: {
       : "/financeiro-propostas";
   }
   if (n.type === "contract_signed") return "/contratos";
+  if (n.type === "equipment_maintenance") {
+    const equipment = String(n.metadata?.equipment_id ?? ""), dumpster = String(n.metadata?.dumpster_id ?? "");
+    return UUID.test(equipment) ? `/equipamentos?aba=veiculos&manutencao=${equipment}` : UUID.test(dumpster) ? `/equipamentos?manutencao=${dumpster}` : "/equipamentos";
+  }
   if (n.type === "proposal_accepted") {
     const id = String(n.metadata?.proposal_id ?? "");
     return UUID.test(id) ? `/propostas/${id}` : "/propostas";

@@ -14,6 +14,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { isMissingTable, table, useCompanyDocuments, useEquipment } from "@/lib/company";
 import { EquipmentPanel } from "@/components/company/EquipmentPanel";
+import { EquipmentMaintenance, MaintenanceButton } from "@/components/company/EquipmentMaintenance";
+import { useMaintenancePlans } from "@/hooks/use-equipment-maintenance";
+import type { MaintenanceAsset } from "@/lib/equipment-maintenance";
 import {
   DUMPSTER_BUCKET,
   DUMPSTER_STATUS,
@@ -34,10 +37,10 @@ import { Input } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 type Tab = "cacambas" | "veiculos" | "tipos";
-type Search = { aba?: "veiculos" | "tipos" };
+type Search = { aba?: "veiculos" | "tipos"; manutencao?: string };
 export const Route = createFileRoute("/_app/equipamentos")({
   component: DumpstersPage,
-  validateSearch: (s: Record<string, unknown>): Search => (s.aba === "tipos" || s.aba === "veiculos" ? { aba: s.aba } : {}),
+  validateSearch: (s: Record<string, unknown>): Search => ({ ...(s.aba === "tipos" || s.aba === "veiculos" ? { aba: s.aba } : {}), ...(typeof s.manutencao === "string" && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(s.manutencao) ? { manutencao: s.manutencao } : {}) }),
 });
 
 type View = "all" | DumpsterStatus | "parada";
@@ -49,7 +52,7 @@ const TABS: { id: Tab; label: string; icon: typeof Box }[] = [
 ];
 const SUBTITLE: Record<Tab, string> = {
   cacambas: "Onde está cada caçamba e há quanto tempo.",
-  veiculos: "Caminhões, máquinas e ferramentas, com a situação dos documentos de cada um.",
+  veiculos: "Caminhões, máquinas e ferramentas: documentos, manutenção preventiva e histórico.",
   tipos: "Tipos de equipamento que aparecem nas propostas.",
 };
 
@@ -91,6 +94,8 @@ function DumpstersPage() {
           documents={companyDocsQuery.data ?? []}
           loading={vehiclesQuery.isLoading}
           canManage={canSeeVehicles}
+          maintenanceId={search.manutencao}
+          onCloseMaintenance={() => void navigate({ search: { aba: "veiculos" }, replace: true })}
           onOpenDocuments={(id) => void navigate({ to: "/documentos", search: { equipamento: id } })}
         />
       ) : notReady ? (
@@ -102,7 +107,7 @@ function DumpstersPage() {
           </p>
         </div>
       ) : tab === "cacambas" ? (
-        <DumpstersPanel dumpsters={dumpstersQuery.data ?? []} types={typesQuery.data ?? []} loading={dumpstersQuery.isLoading || typesQuery.isLoading} canManage={canManage} />
+        <DumpstersPanel dumpsters={dumpstersQuery.data ?? []} types={typesQuery.data ?? []} loading={dumpstersQuery.isLoading || typesQuery.isLoading} canManage={canManage} maintenanceId={search.manutencao} onCloseMaintenance={() => void navigate({ search: {}, replace: true })} />
       ) : (
         <TypesPanel dumpsters={dumpstersQuery.data ?? []} types={typesQuery.data ?? []} loading={typesQuery.isLoading} canManage={canManage} />
       )}
@@ -112,12 +117,19 @@ function DumpstersPage() {
 
 /* Caçambas -------------------------------------------------------------------- */
 
-function DumpstersPanel({ dumpsters, types, loading, canManage }: { dumpsters: Dumpster[]; types: EquipmentType[]; loading: boolean; canManage: boolean }) {
+function DumpstersPanel({ dumpsters, types, loading, canManage, maintenanceId, onCloseMaintenance }: { dumpsters: Dumpster[]; types: EquipmentType[]; loading: boolean; canManage: boolean; maintenanceId?: string; onCloseMaintenance: () => void }) {
   const qc = useQueryClient();
   const [view, setView] = useState<View>("all");
   const [term, setTerm] = useState("");
   const [dialog, setDialog] = useState<{ editing: Dumpster | null } | null>(null);
   const [photos, setPhotos] = useState<Record<string, string>>({});
+  const [maintenance, setMaintenance] = useState<MaintenanceAsset | null>(null);
+  const plansQuery = useMaintenancePlans(canManage);
+  const assetOf = (d: Dumpster): MaintenanceAsset => ({ id: d.id, type: "dumpster", name: `Caçamba ${d.code}`, kind: "Caçamba", active: d.status !== "baixada" });
+  useEffect(() => {
+    const d = dumpsters.find(item => item.id === maintenanceId);
+    if (d && canManage) setMaintenance(assetOf(d));
+  }, [dumpsters, maintenanceId, canManage]);
   const typeById = useMemo(() => new Map(types.map((t) => [t.id, t])), [types]);
 
   // Links temporários das fotos.
@@ -157,7 +169,7 @@ function DumpstersPanel({ dumpsters, types, loading, canManage }: { dumpsters: D
   const remove = async (d: Dumpster) => {
     if (!confirm(`Excluir a caçamba ${d.code}? Para tirar de uso sem perder o histórico, prefira marcar como "Baixada".`)) return;
     const { error } = await table("dumpsters").delete().eq("id", d.id);
-    if (error) return toast.error(error.message);
+    if (error) return toast.error(error.code === "23503" ? "Esta caçamba possui preventivo ou histórico. Marque como Baixada para preservá-lo." : error.message);
     if (d.photo_path) await supabase.storage.from(DUMPSTER_BUCKET).remove([d.photo_path]);
     await qc.invalidateQueries({ queryKey: ["dumpsters"] });
     toast.success("Caçamba excluída.");
@@ -212,7 +224,7 @@ function DumpstersPanel({ dumpsters, types, loading, canManage }: { dumpsters: D
               const t = d.type_id ? typeById.get(d.type_id) : undefined;
               const photo = d.photo_path ? photos[d.photo_path] : undefined;
               return (
-                <li key={d.id} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40 max-md:px-3">
+                <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40 max-md:px-3">
                   <button type="button" disabled={!canManage} onClick={() => setDialog({ editing: d })} className="flex min-w-0 flex-1 items-center gap-3 text-left active:opacity-70">
                     {photo ? (
                       <img src={photo} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
@@ -233,6 +245,7 @@ function DumpstersPanel({ dumpsters, types, loading, canManage }: { dumpsters: D
                       </span>
                     </span>
                   </button>
+                  {canManage && <div className="order-last w-full border-t pt-1 sm:order-none sm:w-52 sm:border-l sm:border-t-0 sm:pl-2 sm:pt-0"><MaintenanceButton asset={assetOf(d)} plans={plansQuery.data ?? []} loading={plansQuery.isLoading} error={plansQuery.isError} onClick={() => setMaintenance(assetOf(d))} /></div>}
                   {canManage && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="h-10 w-10 shrink-0 text-muted-foreground" aria-label="Mais ações"><MoreHorizontal className="h-5 w-5" /></Button></DropdownMenuTrigger>
@@ -256,6 +269,7 @@ function DumpstersPanel({ dumpsters, types, loading, canManage }: { dumpsters: D
         </Button>
       )}
       <DumpsterDialog open={!!dialog} onOpenChange={(v) => !v && setDialog(null)} editing={dialog?.editing ?? null} types={types} photoUrl={dialog?.editing?.photo_path ? photos[dialog.editing.photo_path] : null} />
+      {maintenance && <EquipmentMaintenance asset={maintenance} onClose={() => { setMaintenance(null); onCloseMaintenance(); }} />}
     </div>
   );
 }

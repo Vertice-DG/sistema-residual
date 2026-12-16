@@ -59,6 +59,15 @@ Deno.serve(async (req) => {
     deliveries.map(async (d) => {
       let outcome = "failed",
         status: number | null = null;
+      if (d.type === "equipment_maintenance") {
+        const current = await admin.rpc("maintenance_push_is_current", { recipient: d.user_id, details: d.metadata });
+        if (current.error || current.data !== true) {
+          const finished = await admin.rpc("finish_push_delivery", { target: d.id, claim_token: d.token, outcome: current.error ? "retry" : "failed", http_status: null });
+          if (finished.error) console.error("Falha ao cancelar aviso de manutenção", finished.error.code);
+          failed++;
+          return;
+        }
+      }
       if (allowedEndpoint(d.endpoint)) {
         try {
           const window = pushWindow(d);
