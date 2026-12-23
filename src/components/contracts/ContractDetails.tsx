@@ -25,6 +25,15 @@ import {
   type ContractRecord,
 } from "./contract-status";
 
+/** Vínculo ativo só pela proposta aprovada, sem contrato assinado. */
+export function ProposalOnlyTag() {
+  return (
+    <span className="inline-flex max-w-full items-center rounded-full bg-sky-500/12 px-2 py-0.5 text-xs font-medium text-sky-800 ring-1 ring-inset ring-sky-500/25 dark:text-sky-300">
+      Por proposta · sem contrato assinado
+    </span>
+  );
+}
+
 export function StatusBadge({
   status,
   row,
@@ -114,9 +123,11 @@ function Progress({ row }: { row: ContractRecord }) {
   const finished = row.status === "ativo" || row.status === "encerrado";
   return (
     <ol className="grid grid-cols-4 gap-1.5" aria-label="Andamento do contrato">
-      {(row.requires_signature === false
-        ? ["Cadastrado", "PDF anexado", "Vigência", "Em vigor"]
-        : steps
+      {(row.document_kind === "proposal"
+        ? ["Proposta aprovada", "Sem assinatura", "Vigência", "Em vigor"]
+        : row.requires_signature === false
+          ? ["Cadastrado", "PDF anexado", "Vigência", "Em vigor"]
+          : steps
       ).map((label, i) => {
         const done = i < current || (finished && i === current);
         const active = i === current && !finished;
@@ -227,8 +238,11 @@ function ContractDetails({
       <header className="space-y-4 border-b p-6 pr-12">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs text-muted-foreground">Contrato {r.number}</span>
+            <span className="font-mono text-xs text-muted-foreground">
+              {r.document_kind === "proposal" ? r.number : "Contrato " + r.number}
+            </span>
             <StatusBadge status={r.status} row={r} />
+            {r.document_kind === "proposal" && <ProposalOnlyTag />}
           </div>
           <SheetTitle className="text-xl leading-tight">{r.client_name}</SheetTitle>
           <SheetDescription>{r.subject}</SheetDescription>

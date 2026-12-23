@@ -11,7 +11,7 @@ export type ContractStatus = keyof typeof statuses;
 export type ContractRecord = {
   proposal_id: string;
   source_proposal_id?: string | null;
-  document_kind?: "generated" | "attached";
+  document_kind?: "generated" | "attached" | "proposal";
   requires_signature?: boolean;
   document_hash?: string;
   number: string;

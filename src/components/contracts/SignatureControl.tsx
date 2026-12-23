@@ -71,6 +71,16 @@ export function SignatureControl({
       setBusy(false);
     }
   }
+  if (row.document_kind === "proposal")
+    return (
+      <section className="space-y-2 rounded-xl border bg-muted/20 p-4">
+        <h3 className="text-sm font-semibold">Seguindo pela proposta</h3>
+        <p className="text-sm text-muted-foreground">
+          O cliente trabalha pelos valores e termos da proposta aprovada, sem contrato assinado.
+          Nenhuma assinatura foi registrada.
+        </p>
+      </section>
+    );
   if (row.requires_signature === false)
     return (
       <section className="space-y-3 rounded-xl border bg-muted/20 p-4">

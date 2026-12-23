@@ -14,7 +14,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePdfPreview } from "@/components/PdfPreviewDialog";
 import { ContractAction } from "@/components/contracts/ContractAction";
-import { ContractSheet, StatusBadge } from "@/components/contracts/ContractDetails";
+import { FollowByProposal } from "@/components/contracts/FollowByProposal";
+import {
+  ContractSheet,
+  ProposalOnlyTag,
+  StatusBadge,
+} from "@/components/contracts/ContractDetails";
 import {
   daysUntil,
   remainingLabel,
@@ -399,7 +404,8 @@ function QueueSection({
             )}
           </h2>
           <p className="text-xs text-muted-foreground">
-            As mais antigas primeiro. Gere o contrato para seguir para as assinaturas.
+            As mais antigas primeiro. Gere o contrato para as assinaturas, ou siga sem contrato
+            quando o cliente trabalha só pela proposta.
           </p>
         </div>
         {full && (
@@ -426,13 +432,20 @@ function QueueSection({
                 <p className="truncate font-medium">{p.client_name}</p>
                 <p className="truncate text-sm text-muted-foreground">{p.subject}</p>
               </div>
-              <ContractAction
-                id={p.id}
-                context={proposalCode(p) + " · " + p.client_name}
-                showIssued={showIssued}
-                onIssued={onIssued}
-                triggerProps={{ size: "sm", variant: "default" }}
-              />
+              <div className="flex flex-wrap gap-2">
+                <ContractAction
+                  id={p.id}
+                  context={proposalCode(p) + " · " + p.client_name}
+                  showIssued={showIssued}
+                  onIssued={onIssued}
+                  triggerProps={{ size: "sm", variant: "default" }}
+                />
+                <FollowByProposal
+                  id={p.id}
+                  context={proposalCode(p) + " · " + p.client_name}
+                  onDone={onIssued}
+                />
+              </div>
             </li>
           ))}
         </ul>
@@ -491,7 +504,9 @@ function ContractListItem({
       className="group grid w-full grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-4 gap-y-2 p-3 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none sm:grid-cols-[minmax(0,1fr)_minmax(0,15rem)_1rem] sm:p-4"
     >
       <div className="min-w-0">
-        <p className="font-mono text-xs text-muted-foreground">Contrato {r.number}</p>
+        <p className="font-mono text-xs text-muted-foreground">
+          {r.document_kind === "proposal" ? r.number : "Contrato " + r.number}
+        </p>
         <p className="truncate font-medium">{r.client_name}</p>
         <p className="truncate text-sm text-muted-foreground">{r.subject}</p>
         {pendingDelivery && (
@@ -503,6 +518,7 @@ function ContractListItem({
       </div>
       <div className="col-start-1 row-start-2 flex min-w-0 flex-col items-start gap-1 sm:col-start-2 sm:row-start-1">
         <StatusBadge status={r.status} row={r} />
+        {r.document_kind === "proposal" && <ProposalOnlyTag />}
         {r.status === "assinatura" && (
           <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
             <span className="flex gap-0.5" aria-hidden>

@@ -73,6 +73,21 @@ export async function contractPreview(
     .eq("proposal_id", id)
     .single();
   if (error) throw error;
+  // Seguindo pela proposta: o documento que vale é a própria proposta aprovada.
+  if (data.document_kind === "proposal") {
+    const [{ proposalsDb, proposalCode, proposalFileName }, { buildProposalPdf }] =
+      await Promise.all([import("./proposals"), import("./proposal-pdf")]);
+    const proposal = await proposalsDb.get(id);
+    if (!proposal) throw new Error("Proposta não encontrada.");
+    const blob = await buildProposalPdf(proposal);
+    return {
+      title: "Proposta " + proposalCode(proposal),
+      subtitle: proposal.client_name,
+      fileName: proposalFileName(proposal),
+      url: URL.createObjectURL(blob),
+      revokeOnClose: true,
+    };
+  }
   if (data.document_kind === "attached" && !proofOnly) {
     const { data: file, error: e } = await table("contract_documents")
       .select("path,name")

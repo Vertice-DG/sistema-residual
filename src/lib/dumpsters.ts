@@ -27,6 +27,7 @@ export type Dumpster = {
   type_id: string | null;
   cover: "aberta" | "fechada";
   status: DumpsterStatus;
+  client_id: string | null;
   client_name: string | null;
   location_note: string | null;
   status_since: string;
@@ -78,7 +79,7 @@ export function useDumpsters() {
     queryKey: ["dumpsters"],
     retry: false,
     queryFn: async () => {
-      const { data, error } = await table("dumpsters").select("id,code,type_id,cover,status,client_name,location_note,status_since,photo_path,notes,created_at,updated_at");
+      const { data, error } = await table("dumpsters").select("id,code,type_id,cover,status,client_id,client_name,location_note,status_since,photo_path,notes,created_at,updated_at");
       if (error) throw error;
       // Ordena pelo número de forma natural (2 antes de 10).
       return ((data ?? []) as Dumpster[]).sort((a, b) => a.code.localeCompare(b.code, "pt-BR", { numeric: true }));
