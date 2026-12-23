@@ -10,10 +10,10 @@
  * 20261223130000_calculation_memory_stages.sql
  */
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Calculator, CircleDollarSign, FileText, Lock, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Calculator, CircleDollarSign, FileText, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { usePdfPreview } from "@/components/PdfPreviewDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { table } from "@/lib/company";
@@ -81,7 +81,13 @@ type Memory = {
   valued_at: string | null;
   created_at: string;
 };
-type Values = { memory_id: string; price_per_kg: number; freight: number; residue_total: number; total: number };
+type Values = {
+  memory_id: string;
+  price_per_kg: number;
+  freight: number;
+  residue_total: number;
+  total: number;
+};
 type Form = {
   clientId: string;
   location: string;
@@ -96,14 +102,18 @@ type Form = {
   freight: string;
 };
 
-const select = "h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base shadow-sm md:text-sm";
+const select =
+  "h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base shadow-sm md:text-sm";
 const kg = (value: number) => `${value.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} kg`;
 const pricePerKgLabel = (value: number) =>
   `R$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}/kg`;
 const plain = (value: number | null) =>
   value == null ? "" : value.toLocaleString("pt-BR", { maximumFractionDigits: 4 });
 const normalize = (text: string) =>
-  text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 
 const emptyForm = (clientId = ""): Form => ({
   clientId,
@@ -123,13 +133,11 @@ function CalculationMemoryPage() {
   const { hasPermission, isAdmin, loading } = useAuth();
   const mode = useDataSource()?.mode ?? "real";
   const qc = useQueryClient();
-  const search = Route.useSearch();
   // Valores e PDF são exclusivos dos administradores (o banco aplica a mesma regra).
   const canValue = isAdmin;
   const allowed = canValue || hasPermission("calculation_memory");
   const [clientFilter, setClientFilter] = useState("");
   const [term, setTerm] = useState("");
-  const [situation, setSituation] = useState<Situation>(search.situacao ?? "pendentes");
   const [editing, setEditing] = useState<Memory | "new" | null>(null);
   const [form, setForm] = useState<Form>(emptyForm());
   const [toDelete, setToDelete] = useState<Memory | null>(null);
@@ -138,9 +146,6 @@ function CalculationMemoryPage() {
   const [pdfMonth, setPdfMonth] = useState(() => todayInBrazil().slice(0, 7));
   const [pdfBusy, setPdfBusy] = useState(false);
   const { openPdfPreview, pdfPreviewDialog } = usePdfPreview();
-  useEffect(() => {
-    if (search.situacao) setSituation(search.situacao);
-  }, [search.situacao]);
 
   const clientsQuery = useQuery({
     queryKey: ["calculation-memory-clients"],
@@ -156,7 +161,9 @@ function CalculationMemoryPage() {
     enabled: allowed,
     queryFn: async () => {
       const { data, error } = await table("calculation_memories")
-        .select("id,client_id,location,performed_on,residue,mtr_number,equipment_capacity,capacity_unit,weight,weight_unit,weight_kg,valued_at,created_at")
+        .select(
+          "id,client_id,location,performed_on,residue,mtr_number,equipment_capacity,capacity_unit,weight,weight_unit,weight_kg,valued_at,created_at",
+        )
         .order("performed_on", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(2000);
@@ -194,7 +201,8 @@ function CalculationMemoryPage() {
 
   // Clientes de teste só aparecem no modo de teste, como no restante do sistema.
   const clients = useMemo(
-    () => (clientsQuery.data ?? []).filter((c) => matchesCustomerMode(c.legal_name || c.name, mode)),
+    () =>
+      (clientsQuery.data ?? []).filter((c) => matchesCustomerMode(c.legal_name || c.name, mode)),
     [clientsQuery.data, mode],
   );
   const clientName = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients]);
@@ -208,8 +216,9 @@ function CalculationMemoryPage() {
     );
   }, [memoriesQuery.data, clientName, clientFilter, term]);
   const pendingCount = scoped.filter((m) => !m.valued_at).length;
+  // Uma lista só: para quem lança valores, as pendentes vêm primeiro.
   const memories = canValue
-    ? scoped.filter((m) => situation === "todas" || (situation === "pendentes") === !m.valued_at)
+    ? [...scoped.filter((m) => !m.valued_at), ...scoped.filter((m) => m.valued_at)]
     : scoped;
   const filteredTotal = memories.reduce((sum, m) => sum + (valuesOf(m)?.total ?? 0), 0);
 
@@ -241,7 +250,11 @@ function CalculationMemoryPage() {
         rows: statement.rows,
         totals: statement.totals,
       });
-      const slug = client.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w]+/g, "-").replace(/^-|-$/g, "");
+      const slug = client.name
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^\w]+/g, "-")
+        .replace(/^-|-$/g, "");
       setPdfOpen(false);
       openPdfPreview({
         title: "Memória de cálculo",
@@ -276,10 +289,13 @@ function CalculationMemoryPage() {
       if (!form.performedOn) throw new Error("Informe a data.");
       if (!form.residue.trim()) throw new Error("Informe o resíduo.");
       if (weight == null || weight <= 0) throw new Error("Informe o peso.");
-      if (form.capacity.trim() && capacity == null) throw new Error("Confira a capacidade do equipamento.");
-      const valuing = canValue && (form.pricePerKg.trim() !== "" || form.freight.trim() !== "" || editingValued);
+      if (form.capacity.trim() && capacity == null)
+        throw new Error("Confira a capacidade do equipamento.");
+      const valuing =
+        canValue && (form.pricePerKg.trim() !== "" || form.freight.trim() !== "" || editingValued);
       if (valuing && pricePerKg == null) throw new Error("Informe o valor por kg.");
-      if (valuing && form.freight.trim() && freight == null) throw new Error("Confira o valor do frete.");
+      if (valuing && form.freight.trim() && freight == null)
+        throw new Error("Confira o valor do frete.");
       const row = {
         client_id: form.clientId,
         location: form.location.trim(),
@@ -297,7 +313,10 @@ function CalculationMemoryPage() {
         if (error) throw new Error(error.message);
         id = editing.id;
       } else {
-        const { data, error } = await table("calculation_memories").insert(row).select("id").single();
+        const { data, error } = await table("calculation_memories")
+          .insert(row)
+          .select("id")
+          .single();
         if (error) throw new Error(error.message);
         id = data.id;
       }
@@ -328,7 +347,8 @@ function CalculationMemoryPage() {
         .delete({ count: "exact" })
         .eq("id", target.id);
       if (error) throw new Error(error.message);
-      if (!count) throw new Error("Esta coleta já recebeu valores e não pode mais ser excluída por você.");
+      if (!count)
+        throw new Error("Esta coleta já recebeu valores e não pode mais ser excluída por você.");
     },
     onSuccess: () => {
       toast.success("Memória de cálculo excluída.");
@@ -373,7 +393,8 @@ function CalculationMemoryPage() {
       </main>
     );
 
-  const loadingList = memoriesQuery.isLoading || clientsQuery.isLoading || (canValue && valuesQuery.isLoading);
+  const loadingList =
+    memoriesQuery.isLoading || clientsQuery.isLoading || (canValue && valuesQuery.isLoading);
   const listError = memoriesQuery.error ?? clientsQuery.error ?? valuesQuery.error;
 
   return (
@@ -398,34 +419,6 @@ function CalculationMemoryPage() {
           </Button>
         </div>
       </div>
-
-      {canValue && (
-        <div role="tablist" aria-label="Situação" className="inline-flex rounded-lg border bg-muted/40 p-1 text-sm">
-          {(
-            [
-              ["pendentes", "Pendentes de valores"],
-              ["concluidas", "Concluídas"],
-              ["todas", "Todas"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={situation === value}
-              onClick={() => setSituation(value)}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors ${situation === value ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              {label}
-              {value === "pendentes" && pendingCount > 0 && (
-                <span className="rounded-full bg-amber-500 px-1.5 text-xs font-semibold text-white tabular-nums">
-                  {pendingCount}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
 
       <div className="grid gap-2 sm:grid-cols-[minmax(0,16rem)_1fr]">
         <select
@@ -463,11 +456,9 @@ function CalculationMemoryPage() {
         <div className="rounded-lg border border-dashed p-8 text-center">
           <Calculator className="mx-auto h-8 w-8 text-muted-foreground" />
           <p className="mt-2 text-sm font-medium">
-            {canValue && situation === "pendentes" && scoped.length
-              ? "Nenhuma coleta pendente de valores."
-              : memoriesQuery.data?.length
-                ? "Nenhuma memória encontrada com esse filtro."
-                : "Nenhuma coleta registrada ainda."}
+            {memoriesQuery.data?.length
+              ? "Nenhuma memória encontrada com esse filtro."
+              : "Nenhuma coleta registrada ainda."}
           </p>
           {!memoriesQuery.data?.length && (
             <Button className="mt-3" variant="outline" size="sm" onClick={openNew}>
@@ -480,10 +471,17 @@ function CalculationMemoryPage() {
           <div className="flex items-baseline justify-between gap-2 rounded-lg bg-muted/50 px-4 py-3 text-sm">
             <span className="text-muted-foreground">
               {memories.length} {memories.length === 1 ? "coleta" : "coletas"}
+              {canValue && pendingCount > 0 && (
+                <span className="font-medium text-amber-700 dark:text-amber-300">
+                  {" "}
+                  · {pendingCount} sem valores
+                </span>
+              )}
             </span>
-            {canValue && situation !== "pendentes" && (
+            {canValue && (
               <span>
-                Total geral <strong className="text-base tabular-nums">{money(filteredTotal)}</strong>
+                Total geral{" "}
+                <strong className="text-base tabular-nums">{money(filteredTotal)}</strong>
               </span>
             )}
           </div>
@@ -491,7 +489,6 @@ function CalculationMemoryPage() {
             {memories.map((m) => {
               const v = valuesOf(m);
               const pending = !m.valued_at;
-              const editable = canValue || pending;
               return (
                 <li key={m.id} className="space-y-2 p-4">
                   <div className="flex items-start justify-between gap-3">
@@ -502,19 +499,21 @@ function CalculationMemoryPage() {
                       </p>
                     </div>
                     {canValue && v ? (
-                      <p className="shrink-0 text-right font-semibold tabular-nums">{money(v.total)}</p>
+                      <p className="shrink-0 text-right font-semibold tabular-nums">
+                        {money(v.total)}
+                      </p>
                     ) : canValue ? (
                       <Badge className="shrink-0 border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-50 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
                         Pendente de valores
                       </Badge>
-                    ) : (
-                      <Badge variant="secondary" className="shrink-0">Concluída</Badge>
-                    )}
+                    ) : null}
                   </div>
                   <p className="text-sm">
                     {m.residue}
                     <span className="text-muted-foreground"> · {kg(m.weight_kg)}</span>
-                    {m.mtr_number && <span className="text-muted-foreground"> · MTR {m.mtr_number}</span>}
+                    {m.mtr_number && (
+                      <span className="text-muted-foreground"> · MTR {m.mtr_number}</span>
+                    )}
                     {m.equipment_capacity != null && (
                       <span className="text-muted-foreground">
                         {" "}
@@ -525,30 +524,35 @@ function CalculationMemoryPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     {canValue && v ? (
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        {kg(m.weight_kg)} × {pricePerKgLabel(v.price_per_kg)} = {money(v.residue_total)}
+                        {kg(m.weight_kg)} × {pricePerKgLabel(v.price_per_kg)} ={" "}
+                        {money(v.residue_total)}
                         {" · "}Frete {money(v.freight)}
                       </p>
                     ) : canValue ? (
                       <Button size="sm" onClick={() => openEdit(m)}>
                         <CircleDollarSign className="mr-1 h-4 w-4" /> Colocar valores
                       </Button>
-                    ) : !editable ? (
-                      <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <Lock className="h-3 w-3" /> Valores lançados. Só o financeiro altera.
-                      </p>
                     ) : (
                       <span />
                     )}
-                    {editable && (
-                      <div className="flex gap-1">
-                        <Button size="icon" variant="ghost" aria-label="Editar" onClick={() => openEdit(m)}>
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button size="icon" variant="ghost" aria-label="Excluir" onClick={() => setToDelete(m)}>
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    )}
+                    <div className="flex gap-1">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Editar"
+                        onClick={() => openEdit(m)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Excluir"
+                        onClick={() => setToDelete(m)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                 </li>
               );
@@ -557,7 +561,10 @@ function CalculationMemoryPage() {
         </>
       )}
 
-      <Dialog open={editing != null} onOpenChange={(open) => !open && !save.isPending && setEditing(null)}>
+      <Dialog
+        open={editing != null}
+        onOpenChange={(open) => !open && !save.isPending && setEditing(null)}
+      >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
@@ -574,7 +581,9 @@ function CalculationMemoryPage() {
             <DialogDescription>
               {canValue
                 ? "Sem valor por kg, a coleta fica pendente. Com os valores, a memória é concluída."
-                : "Preencha os dados da coleta até o peso. Os valores são lançados pelo financeiro."}
+                : editingValued
+                  ? "Esta coleta já tem valores. Ao salvar, o financeiro é avisado da alteração."
+                  : "Preencha os dados da coleta até o peso. Os valores são lançados pelo financeiro."}
             </DialogDescription>
           </DialogHeader>
           <form id="calculation-memory-form" onSubmit={submit} className="space-y-4">
@@ -598,31 +607,67 @@ function CalculationMemoryPage() {
             <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
               <div className="space-y-2">
                 <Label htmlFor="cm-location">Local</Label>
-                <Input id="cm-location" required maxLength={300} value={form.location} onChange={(e) => set({ location: e.target.value })} />
+                <Input
+                  id="cm-location"
+                  required
+                  maxLength={300}
+                  value={form.location}
+                  onChange={(e) => set({ location: e.target.value })}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="cm-date">Data</Label>
-                <Input id="cm-date" type="date" required value={form.performedOn} onChange={(e) => set({ performedOn: e.target.value })} />
+                <Input
+                  id="cm-date"
+                  type="date"
+                  required
+                  value={form.performedOn}
+                  onChange={(e) => set({ performedOn: e.target.value })}
+                />
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
               <div className="space-y-2">
                 <Label htmlFor="cm-residue">Resíduo</Label>
-                <Input id="cm-residue" required maxLength={200} value={form.residue} onChange={(e) => set({ residue: e.target.value })} />
+                <Input
+                  id="cm-residue"
+                  required
+                  maxLength={200}
+                  value={form.residue}
+                  onChange={(e) => set({ residue: e.target.value })}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="cm-mtr">Nº do MTR</Label>
-                <Input id="cm-mtr" maxLength={60} value={form.mtr} onChange={(e) => set({ mtr: e.target.value })} />
+                <Input
+                  id="cm-mtr"
+                  maxLength={60}
+                  value={form.mtr}
+                  onChange={(e) => set({ mtr: e.target.value })}
+                />
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="cm-capacity">Capacidade do equipamento</Label>
                 <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-2">
-                  <Input id="cm-capacity" inputMode="decimal" placeholder="Opcional" value={form.capacity} onChange={(e) => set({ capacity: e.target.value })} />
-                  <select aria-label="Unidade da capacidade" className={`${select} px-2`} value={form.capacityUnit} onChange={(e) => set({ capacityUnit: e.target.value as CapacityUnit })}>
+                  <Input
+                    id="cm-capacity"
+                    inputMode="decimal"
+                    placeholder="Opcional"
+                    value={form.capacity}
+                    onChange={(e) => set({ capacity: e.target.value })}
+                  />
+                  <select
+                    aria-label="Unidade da capacidade"
+                    className={`${select} px-2`}
+                    value={form.capacityUnit}
+                    onChange={(e) => set({ capacityUnit: e.target.value as CapacityUnit })}
+                  >
                     {CAPACITY_UNITS.map((u) => (
-                      <option key={u} value={u}>{u}</option>
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -630,10 +675,23 @@ function CalculationMemoryPage() {
               <div className="space-y-2">
                 <Label htmlFor="cm-weight">Peso</Label>
                 <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-2">
-                  <Input id="cm-weight" required inputMode="decimal" value={form.weight} onChange={(e) => set({ weight: e.target.value })} />
-                  <select aria-label="Unidade do peso" className={`${select} px-2`} value={form.weightUnit} onChange={(e) => set({ weightUnit: e.target.value as WeightUnit })}>
+                  <Input
+                    id="cm-weight"
+                    required
+                    inputMode="decimal"
+                    value={form.weight}
+                    onChange={(e) => set({ weight: e.target.value })}
+                  />
+                  <select
+                    aria-label="Unidade do peso"
+                    className={`${select} px-2`}
+                    value={form.weightUnit}
+                    onChange={(e) => set({ weightUnit: e.target.value as WeightUnit })}
+                  >
                     {WEIGHT_UNITS.map((u) => (
-                      <option key={u.value} value={u.value}>{u.label}</option>
+                      <option key={u.value} value={u.value}>
+                        {u.label}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -646,11 +704,24 @@ function CalculationMemoryPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="cm-price">Valor por kg (R$)</Label>
-                    <Input id="cm-price" inputMode="decimal" placeholder="0,00" autoFocus={editing !== "new" && !editingValued} value={form.pricePerKg} onChange={(e) => set({ pricePerKg: e.target.value })} />
+                    <Input
+                      id="cm-price"
+                      inputMode="decimal"
+                      placeholder="0,00"
+                      autoFocus={editing !== "new" && !editingValued}
+                      value={form.pricePerKg}
+                      onChange={(e) => set({ pricePerKg: e.target.value })}
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="cm-freight">Frete (R$)</Label>
-                    <Input id="cm-freight" inputMode="decimal" placeholder="0,00" value={form.freight} onChange={(e) => set({ freight: e.target.value })} />
+                    <Input
+                      id="cm-freight"
+                      inputMode="decimal"
+                      placeholder="0,00"
+                      value={form.freight}
+                      onChange={(e) => set({ freight: e.target.value })}
+                    />
                   </div>
                 </div>
                 <dl className="space-y-1 rounded-lg bg-muted/50 p-4 text-sm tabular-nums">
@@ -688,13 +759,19 @@ function CalculationMemoryPage() {
           <DialogHeader>
             <DialogTitle>PDF do mês</DialogTitle>
             <DialogDescription>
-              Todas as memórias concluídas do cliente no mês, com o detalhe de cada coleta e os totais, no papel timbrado da Residual.
+              Todas as memórias concluídas do cliente no mês, com o detalhe de cada coleta e os
+              totais, no papel timbrado da Residual.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="pdf-client">Cliente</Label>
-              <select id="pdf-client" className={select} value={pdfClient} onChange={(e) => setPdfClient(e.target.value)}>
+              <select
+                id="pdf-client"
+                className={select}
+                value={pdfClient}
+                onChange={(e) => setPdfClient(e.target.value)}
+              >
                 <option value="">Selecione o cliente</option>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -705,21 +782,33 @@ function CalculationMemoryPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="pdf-month">Mês</Label>
-              <Input id="pdf-month" type="month" value={pdfMonth} onChange={(e) => setPdfMonth(e.target.value)} />
+              <Input
+                id="pdf-month"
+                type="month"
+                value={pdfMonth}
+                onChange={(e) => setPdfMonth(e.target.value)}
+              />
             </div>
             {statement && (
               <div className="space-y-1 rounded-lg bg-muted/50 p-3 text-sm">
                 {statement.rows.length ? (
                   <p>
-                    {statement.rows.length} {statement.rows.length === 1 ? "coleta concluída" : "coletas concluídas"} · total{" "}
-                    <strong className="tabular-nums">{money(statement.totals.total)}</strong>
+                    {statement.rows.length}{" "}
+                    {statement.rows.length === 1 ? "coleta concluída" : "coletas concluídas"} ·
+                    total <strong className="tabular-nums">{money(statement.totals.total)}</strong>
                   </p>
                 ) : (
-                  <p className="text-muted-foreground">Nenhuma coleta concluída deste cliente em {monthLabel(pdfMonth)}.</p>
+                  <p className="text-muted-foreground">
+                    Nenhuma coleta concluída deste cliente em {monthLabel(pdfMonth)}.
+                  </p>
                 )}
                 {statement.pending > 0 && (
                   <p className="text-amber-700 dark:text-amber-300">
-                    {statement.pending} {statement.pending === 1 ? "coleta ainda sem valores não entra" : "coletas ainda sem valores não entram"} no PDF.
+                    {statement.pending}{" "}
+                    {statement.pending === 1
+                      ? "coleta ainda sem valores não entra"
+                      : "coletas ainda sem valores não entram"}{" "}
+                    no PDF.
                   </p>
                 )}
               </div>
@@ -729,7 +818,10 @@ function CalculationMemoryPage() {
             <Button variant="outline" disabled={pdfBusy} onClick={() => setPdfOpen(false)}>
               Cancelar
             </Button>
-            <Button disabled={pdfBusy || !statement?.rows.length} onClick={() => void generatePdf()}>
+            <Button
+              disabled={pdfBusy || !statement?.rows.length}
+              onClick={() => void generatePdf()}
+            >
               {pdfBusy ? "Gerando…" : "Gerar PDF"}
             </Button>
           </DialogFooter>
@@ -737,13 +829,20 @@ function CalculationMemoryPage() {
       </Dialog>
       {pdfPreviewDialog}
 
-      <AlertDialog open={!!toDelete} onOpenChange={(open) => !open && !remove.isPending && setToDelete(null)}>
+      <AlertDialog
+        open={!!toDelete}
+        onOpenChange={(open) => !open && !remove.isPending && setToDelete(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir esta coleta?</AlertDialogTitle>
             <AlertDialogDescription>
-              {toDelete && `${clientName.get(toDelete.client_id)} · ${shortDate(toDelete.performed_on)} · ${toDelete.residue}. `}
+              {toDelete &&
+                `${clientName.get(toDelete.client_id)} · ${shortDate(toDelete.performed_on)} · ${toDelete.residue}. `}
               A exclusão é definitiva{canValue ? ", inclusive dos valores" : ""}.
+              {!canValue && toDelete?.valued_at
+                ? " Esta coleta já tem valores; o financeiro é avisado."
+                : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

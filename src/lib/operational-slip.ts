@@ -1,7 +1,7 @@
 import logo from "@/assets/residual-logo-transparent.png?inline";
 import { proposalCode, shortDate } from "@/lib/proposals";
 
-export type Order = { id: string; contract_number?: string | null; year: number; number: number; client_name: string; subject: string; revision: number; issued: boolean };
+export type Order = { id: string; contract_number?: string | null; /** Identificação própria no PDF (ex.: operação avulsa). */ slip_code?: string; year: number; number: number; client_name: string; subject: string; revision: number; issued: boolean };
 export const emptySlip = { company: "", address: "", day: "", residue: "", equipment: "", service: "", cover: "", delivery: "", pickup: "", notes: "", clientSigner: "", driver: "", clientSignature: "", driverSignature: "" };
 export type Slip = typeof emptySlip;
 export const slipSections = [
@@ -14,7 +14,7 @@ export const slipValue = (s: Slip, k: keyof Slip) => ["day", "delivery", "pickup
 export async function buildSlipPdf(order: Order, slip: Slip, kind?: "entrega" | "troca" | "retirada", replacement?: string, exchangeAmount?: string) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF();
-  const code = order.contract_number ? "Contrato " + order.contract_number : proposalCode(order);
+  const code = order.slip_code ?? (order.contract_number ? "Contrato " + order.contract_number : proposalCode(order));
   let y = 0;
   function header() {
     doc.addImage(logo, "PNG", 16, 5, 30, 30 * 409 / 515, "residual");
@@ -64,7 +64,7 @@ export async function buildSlipPdf(order: Order, slip: Slip, kind?: "entrega" | 
     heading(kind && section.title === "Logística" ? "Observações da operação" : section.title);
     for (const [k, label] of section.fields) {
       if (kind && ["service","cover","delivery","pickup"].includes(k)) continue;
-      if (kind && k==="equipment" && replacement) { field("Equipamento retirado",slip.equipment); field("Equipamento entregue",replacement); if(exchangeAmount)field("Valor da troca",exchangeAmount);continue; }
+      if (kind && k==="equipment" && replacement) { field("Equipamento retirado (estava no cliente)",slip.equipment); field("Equipamento deixado no lugar",replacement); if(exchangeAmount)field("Valor da troca",exchangeAmount);continue; }
       if (k === "notes" && !slip.notes) continue;
       field(kind && k==="day" ? "Data da "+kind : label, slipValue(slip, k));
     }

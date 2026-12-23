@@ -37,7 +37,7 @@ export function CommercialAddress({
       {addresses.length > 0 && (
         <select
           aria-label="Endereços cadastrados"
-          className="h-10 w-full rounded-md border bg-background px-3"
+          className="h-11 w-full rounded-md border bg-background px-3 text-base font-normal md:h-10 md:text-sm"
           value={addresses.includes(value) ? value : ""}
           onChange={(e) => onChange(e.target.value)}
         >

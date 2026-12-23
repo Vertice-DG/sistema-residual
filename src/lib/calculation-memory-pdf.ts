@@ -24,7 +24,8 @@ const RIGHT = 191;
 const INK = "#202d24";
 const MUTED = "#52705b";
 const RULE = "#d7e3da";
-const number = (value: number, max = 3) => value.toLocaleString("pt-BR", { maximumFractionDigits: max });
+const number = (value: number, max = 3) =>
+  value.toLocaleString("pt-BR", { maximumFractionDigits: max });
 const brl = (value: number) => money(value).replace(/^R\$\s?/, "");
 const perKg = (value: number) =>
   value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
@@ -32,9 +33,9 @@ const perKg = (value: number) =>
 // Larguras em mm, somando 172 (área útil do timbrado).
 const COLUMNS: { label: string; width: number; align: "left" | "right" }[] = [
   { label: "Data", width: 17, align: "left" },
-  { label: "Local", width: 26, align: "left" },
-  { label: "Resíduo", width: 30, align: "left" },
-  { label: "MTR", width: 16, align: "left" },
+  { label: "Local", width: 22, align: "left" },
+  { label: "Resíduo", width: 24, align: "left" },
+  { label: "MTR", width: 26, align: "left" },
   { label: "Peso (kg)", width: 17, align: "right" },
   { label: "R$/kg", width: 14, align: "right" },
   { label: "Resíduo (R$)", width: 18, align: "right" },
@@ -71,7 +72,10 @@ export function calculationMemoryPdf(input: {
     doc.text(lines, x, y + 5.5);
     return 5.5 + lines.length * 4.6;
   };
-  const legal = input.clientLegalName && input.clientLegalName !== input.clientName ? `\n${input.clientLegalName}` : "";
+  const legal =
+    input.clientLegalName && input.clientLegalName !== input.clientName
+      ? `\n${input.clientLegalName}`
+      : "";
   const used = Math.max(
     field("CLIENTE", input.clientName + legal, LEFT, 110),
     field("PERÍODO", period.charAt(0).toUpperCase() + period.slice(1), 135, RIGHT - 135),
@@ -97,7 +101,9 @@ export function calculationMemoryPdf(input: {
   for (const row of input.rows) {
     const residue =
       row.residue +
-      (row.equipment_capacity != null ? `\nEquip. ${number(row.equipment_capacity)} ${row.capacity_unit ?? ""}` : "");
+      (row.equipment_capacity != null
+        ? `\nEquip. ${number(row.equipment_capacity)} ${row.capacity_unit ?? ""}`
+        : "");
     const cells = [
       shortDate(row.performed_on),
       row.location,
@@ -111,7 +117,9 @@ export function calculationMemoryPdf(input: {
     ];
     doc.setFont("helvetica", "normal");
     const wrapped = cells.map((text, i) =>
-      text.split("\n").flatMap((part) => doc.splitTextToSize(part, COLUMNS[i].width - 2.4) as string[]),
+      text
+        .split("\n")
+        .flatMap((part) => doc.splitTextToSize(part, COLUMNS[i].width - 2.4) as string[]),
     );
     const height = Math.max(...wrapped.map((lines) => lines.length)) * 3.4 + 2.6;
     if (y + height > LETTERHEAD.contentBottom - 4) {
@@ -126,8 +134,11 @@ export function calculationMemoryPdf(input: {
       doc.setFont("helvetica", i === 8 ? "bold" : "normal");
       doc.setTextColor(i === 2 || i === 8 ? INK : "#36443a");
       lines.forEach((line, k) => {
-        if (i === 2 && k > 0 && row.equipment_capacity != null && k === lines.length - 1) doc.setTextColor(MUTED);
-        doc.text(line, c.align === "right" ? x + c.width - 1.2 : x + 1.2, y + k * 3.4, { align: c.align });
+        if (i === 2 && k > 0 && row.equipment_capacity != null && k === lines.length - 1)
+          doc.setTextColor(MUTED);
+        doc.text(line, c.align === "right" ? x + c.width - 1.2 : x + 1.2, y + k * 3.4, {
+          align: c.align,
+        });
       });
       x += c.width;
     });
@@ -154,7 +165,11 @@ export function calculationMemoryPdf(input: {
     doc.text(label, boxLeft + 4, top);
     doc.text(value, RIGHT - 4, top, { align: "right" });
   };
-  line(`Peso total · ${input.rows.length} ${input.rows.length === 1 ? "coleta" : "coletas"}`, `${number(input.totals.weightKg)} kg`, y + 6.5);
+  line(
+    `Peso total · ${input.rows.length} ${input.rows.length === 1 ? "coleta" : "coletas"}`,
+    `${number(input.totals.weightKg)} kg`,
+    y + 6.5,
+  );
   line("Total dos resíduos", money(input.totals.residueTotal), y + 12.5);
   line("Total de fretes", money(input.totals.freight), y + 18.5);
   doc.setDrawColor(BRAND_GREEN);
@@ -162,10 +177,14 @@ export function calculationMemoryPdf(input: {
   doc.line(boxLeft + 4, y + 21.5, RIGHT - 4, y + 21.5);
   line("Total geral", money(input.totals.total), y + 27, true);
 
-  finishLetterheadPages(doc, `Memória de cálculo · ${input.clientName} · ${input.month.slice(5)}/${input.month.slice(0, 4)}`, {
-    left: LEFT,
-    right: RIGHT,
-    color: MUTED,
-  });
+  finishLetterheadPages(
+    doc,
+    `Memória de cálculo · ${input.clientName} · ${input.month.slice(5)}/${input.month.slice(0, 4)}`,
+    {
+      left: LEFT,
+      right: RIGHT,
+      color: MUTED,
+    },
+  );
   return doc.output("blob");
 }

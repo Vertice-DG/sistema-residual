@@ -237,21 +237,6 @@ function ContractDetails({
         <div className="flex flex-wrap gap-2">
           {demoAction ?? (
             <>
-              {(r.requires_signature === false || r.customer_signer) &&
-                (hasPermission("operations") ? (
-                  <Button size="sm" variant="outline" asChild>
-                    <Link
-                      to="/operacional"
-                      search={{ etapa: "validacao", contrato: r.proposal_id }}
-                    >
-                      Ver no Operacional
-                    </Link>
-                  </Button>
-                ) : (
-                  <p className="w-full text-xs text-muted-foreground">
-                    O Operacional confere o contrato e prepara o endereço de entrega.
-                  </p>
-                ))}
               <Button size="sm" disabled={busy} onClick={pdf}>
                 <FileText aria-hidden /> Abrir PDF
               </Button>

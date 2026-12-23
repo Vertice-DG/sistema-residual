@@ -37,23 +37,53 @@ export function parseDecimal(raw: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const MONTHS = [
+  "janeiro",
+  "fevereiro",
+  "março",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro",
+];
 /** "2026-12" → "dezembro de 2026". */
-export const monthLabel = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} de ${month.slice(0, 4)}`;
+export const monthLabel = (month: string) =>
+  `${MONTHS[Number(month.slice(5, 7)) - 1]} de ${month.slice(0, 4)}`;
 
-export type StatementValues = { price_per_kg: number; freight: number; residue_total: number; total: number };
+export type StatementValues = {
+  price_per_kg: number;
+  freight: number;
+  residue_total: number;
+  total: number;
+};
 /**
  * Coletas valoradas de um cliente num mês ("AAAA-MM"), da mais antiga para a
  * mais nova, com a soma de peso, resíduo, frete e total. Coletas ainda sem
  * valores não entram nas linhas e são apenas contadas em `pending`.
  */
 export function monthlyStatement<
-  T extends { client_id: string; performed_on: string; created_at: string; weight_kg: number; values: StatementValues | null | undefined },
+  T extends {
+    client_id: string;
+    performed_on: string;
+    created_at: string;
+    weight_kg: number;
+    values: StatementValues | null | undefined;
+  },
 >(memories: T[], clientId: string, month: string) {
-  const inMonth = memories.filter((m) => m.client_id === clientId && m.performed_on.startsWith(month + "-"));
+  const inMonth = memories.filter(
+    (m) => m.client_id === clientId && m.performed_on.startsWith(month + "-"),
+  );
   const rows = inMonth
     .filter((m): m is T & { values: StatementValues } => !!m.values)
-    .sort((a, b) => a.performed_on.localeCompare(b.performed_on) || a.created_at.localeCompare(b.created_at));
+    .sort(
+      (a, b) =>
+        a.performed_on.localeCompare(b.performed_on) || a.created_at.localeCompare(b.created_at),
+    );
   const sum = (pick: (m: (typeof rows)[number]) => number, digits: number) =>
     Math.round(rows.reduce((total, m) => total + pick(m), 0) * 10 ** digits) / 10 ** digits;
   return {
