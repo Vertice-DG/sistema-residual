@@ -93,7 +93,10 @@ export default {
     const role = data.role;
     if (!['admin', 'collaborator', 'client'].includes(role)) return response({ error: "Categoria de acesso inválida." }, 400);
     if (role === "client" && !validUuid(data.clientId)) return response({ error: "Selecione o cliente que será vinculado a este acesso." }, 400);
-    const permissions = role === "admin" ? allAdminPermissions : role === "client" ? clientPermissions : Array.isArray(data.permissions) ? data.permissions : [];
+    // Administradores veem tudo; a única escolha individual deles é receber os
+    // avisos de coletas para valorar da Memória de cálculo.
+    const wantsCalculationAlerts = Array.isArray(data.permissions) && data.permissions.includes("calculation_values");
+    const permissions = role === "admin" ? [...allAdminPermissions, ...(wantsCalculationAlerts ? ["calculation_values"] : [])] : role === "client" ? clientPermissions : Array.isArray(data.permissions) ? data.permissions.filter((item: unknown) => item !== "calculation_values") : [];
 
     if (action === "create") {
       if (typeof data.fullName !== "string" || data.fullName.trim().length < 2) return response({ error: "Informe o nome completo." }, 400);

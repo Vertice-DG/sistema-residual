@@ -13,9 +13,10 @@ import {
   DUMPSTERS_PATH,
   WAREHOUSE_PATH,
   OPERATIONS_PATH,
+  CALCULATION_PATH,
   PAINEL_PATH,
 } from "@/lib/app-mode";
-import { Bot, Container, FileSignature, ClipboardList, Warehouse } from "lucide-react";
+import { Bot, Calculator, Container, FileSignature, ClipboardList, Warehouse } from "lucide-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { usePayableAlerts } from "@/hooks/use-payable-alerts";
 import { seesPayableAlerts } from "@/lib/finance-access";
@@ -85,6 +86,12 @@ const operationsNav = {
   label: "Operacional",
   icon: ClipboardList,
   permission: "operations",
+};
+const calculationNav = {
+  to: CALCULATION_PATH,
+  label: "Memória de cálculo",
+  icon: Calculator,
+  permission: "calculation_memory",
 };
 const warehouseNav = {
   to: WAREHOUSE_PATH,
@@ -163,6 +170,7 @@ export function AppShell({
               },
               advisoryNav,
               operationsNav,
+              calculationNav,
               {
                 to: DUMPSTERS_PATH,
                 label: "Cadastro de Equipamentos",

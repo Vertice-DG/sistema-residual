@@ -20,27 +20,22 @@ import { ChevronDown, KeyRound, Plus, ShieldCheck, User as UserIcon, UserCheck, 
 
 export const Route = createFileRoute("/_app/users")({ component: UsersPage });
 
+// Somente as áreas que existem no menu da Residual. Chaves herdadas da Jacoby
+// continuam salvas no banco, mas não aparecem nem são alteradas aqui.
+// Financeiro e Usuários são liberados apenas para administradores.
 const ACCESS_OPTIONS = [
-  ["dashboard", "Dashboard"],
-  ["tasks", "Gestão de Projetos"],
-  ["clients", "Clientes"],
-  ["outsourced", "Terceirizados"],
-  ["reports", "Relatórios"],
-  ["documents", "Documentos"],
-  ["proposals", "Propostas"],
-  ["advisory", "Assessoria"],
+  ["advisory", "Painel e Assessoria"],
+  ["proposals", "Propostas e Contratos"],
   ["operations", "Operacional"],
+  ["calculation_memory", "Memória de cálculo (coleta, sem valores)"],
   ["warehouse", "Armazém"],
   ["dumpsters", "Cadastro de Equipamentos"],
-  ["portal_units", "Portal do Cliente · Unidades e pátios"],
-  ["portal_reports", "Portal do Cliente · Relatórios"],
-  ["billing", "Boletim de Medição"],
-  ["trash", "Lixeira"],
-  ["settings", "Personalizar"],
+  ["documents", "Documentos"],
+  ["clients", "Clientes"],
 ] as const;
 type Role = "admin" | "collaborator" | "client";
 type FormState = { fullName: string; email: string; password: string; role: Role; permissions: string[]; clientId: string };
-const defaults: FormState = { fullName: "", email: "", password: "", role: "collaborator", permissions: ["dashboard", "tasks"], clientId: "" };
+const defaults: FormState = { fullName: "", email: "", password: "", role: "collaborator", permissions: [], clientId: "" };
 const roleLabel: Record<Role, string> = { admin: "Administrador", collaborator: "Colaboradores", client: "Cliente" };
 
 function UserCategorySection({
@@ -84,8 +79,8 @@ function AccessForm({ value, onChange, includeCredentials = false, passwordRequi
     {includeCredentials && <><div className="space-y-2"><Label>Nome completo</Label><Input value={value.fullName} onChange={(e) => onChange({ ...value, fullName: e.target.value })} required /></div><div className="space-y-2"><Label>Login (e-mail)</Label><Input type="email" value={value.email} onChange={(e) => onChange({ ...value, email: e.target.value })} required /></div><div className="space-y-2"><Label>{passwordRequired ? "Senha provisória" : "Nova senha (opcional)"}</Label><Input type="password" minLength={6} autoComplete="new-password" value={value.password} onChange={(e) => onChange({ ...value, password: e.target.value })} required={passwordRequired} placeholder={passwordRequired ? "Mínimo de 6 caracteres" : "Deixe em branco para manter a senha atual"} />{!passwordRequired && <p className="text-xs text-muted-foreground">Por segurança, a senha anterior não é exibida. Preencha apenas se quiser substituí-la.</p>}</div></>}
     <div className="space-y-2"><Label>Categoria</Label><select className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={value.role} onChange={(e) => onChange({ ...value, role: e.target.value as Role, permissions: e.target.value === "client" ? ["portal"] : value.permissions })}><option value="collaborator">Colaboradores</option>{value.role === "client" && <option value="client">Cliente</option>}<option value="admin">Administrador</option></select></div>
     {value.role === "client" && <div className="space-y-2"><Label>Cliente vinculado</Label><select required className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={value.clientId} onChange={(e) => onChange({ ...value, clientId: e.target.value })}><option value="">Selecione o cliente</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select><p className="text-xs text-muted-foreground">Este usuário verá somente as tarefas e faturas deste cliente.</p></div>}
-    {value.role === "collaborator" && <label className="flex items-start gap-3 rounded-lg border p-3"><Checkbox checked={value.permissions.includes("billing_lock_finalized")} onCheckedChange={(checked) => onChange({ ...value, permissions: checked ? [...new Set([...value.permissions, "billing_lock_finalized"])] : value.permissions.filter(item => item !== "billing_lock_finalized") })} /><span className="text-sm"><span className="font-medium">Bloquear alterações em BMs finalizados</span><span className="mt-1 block text-xs text-muted-foreground">Mantém os acessos atuais e a edição dos BMs abertos. Nos finalizados permite somente consulta, sem alterar, excluir, reabrir, publicar ou enviar.</span></span></label>}
-    <div className="space-y-2"><Label>Acessos do sistema</Label><p className="text-xs text-muted-foreground">Marque somente as áreas que este colaborador poderá usar. Financeiro, Faturamento e Configurações de movimentação são exclusivos de Juliana e Reinan.</p><div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">{ACCESS_OPTIONS.map(([key, label]) => <label key={key} className="flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={value.role === "admin" || value.permissions.includes(key)} disabled={value.role === "admin" || value.role === "client"} onCheckedChange={() => toggle(key)} />{label}</label>)}</div></div>
+    {value.role === "admin" && <label className="flex items-start gap-3 rounded-lg border p-3"><Checkbox checked={value.permissions.includes("calculation_values")} onCheckedChange={(checked) => onChange({ ...value, permissions: checked ? [...new Set([...value.permissions, "calculation_values"])] : value.permissions.filter((item) => item !== "calculation_values") })} /><span className="text-sm"><span className="font-medium">Receber avisos de coletas para valorar</span><span className="mt-1 block text-xs text-muted-foreground">Avisa no sino e no celular sempre que uma coleta nova da Memória de cálculo estiver esperando os valores.</span></span></label>}
+    <div className="space-y-2"><Label>Acessos do sistema</Label><p className="text-xs text-muted-foreground">Marque somente as áreas que este colaborador poderá usar.</p><div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">{ACCESS_OPTIONS.map(([key, label]) => <label key={key} className="flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={value.role === "admin" || value.permissions.includes(key)} disabled={value.role === "admin" || value.role === "client"} onCheckedChange={() => toggle(key)} />{label}</label>)}</div></div>
   </div>;
 }
 
@@ -177,7 +172,7 @@ function UsersPage() {
     const role = (roles.find((r: { user_id: string; role: string }) => r.user_id === p.id)?.role ?? "collaborator") as Role;
     const self = p.id === user?.id;
     const email = emailFor(p);
-    return <Card key={p.id} className="p-4"><div className="flex items-center gap-3"><Avatar className="h-12 w-12"><AvatarImage src={p.avatar_url || undefined} alt={p.full_name || email || "Usuário"} /><AvatarFallback>{(p.full_name || email || "?").slice(0, 2).toUpperCase()}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><h3 className="truncate font-semibold">{p.full_name || "Sem nome"}</h3><p className="truncate text-xs text-muted-foreground">E-mail: {email ?? "Não informado"}</p></div>{role === "admin" ? <ShieldCheck className="h-4 w-4 text-primary" /> : <UserIcon className="h-4 w-4 text-muted-foreground" />}</div><div className="mt-3 flex gap-1"><Badge variant={role === "admin" ? "default" : "secondary"}>{roleLabel[role]}</Badge>{self && <Badge variant="outline">Você</Badge>}</div><div className="mt-3 border-t pt-3"><Button size="sm" variant="outline" className="w-full" onClick={() => openEdit(p.id)}>{role === "client" ? "Editar acesso do portal" : "Definir categoria e acessos"}</Button>{role !== "client" && <Button size="sm" variant="outline" className="mt-2 w-full" onClick={() => { setResetTarget(p); setNewPassword(""); }}><KeyRound className="mr-1 h-3 w-3" />Redefinir senha</Button>}{!self && <Button size="sm" variant="outline" className="mt-2 w-full" onClick={() => setActive.mutate({ userId: p.id, active: false })}><UserX className="mr-1 h-3 w-3" /> Desativar acesso</Button>}</div></Card>;
+    return <Card key={p.id} className="p-4"><div className="flex items-center gap-3"><Avatar className="h-12 w-12"><AvatarImage src={p.avatar_url || undefined} alt={p.full_name || email || "Usuário"} /><AvatarFallback>{(p.full_name || email || "?").slice(0, 2).toUpperCase()}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><h3 className="truncate font-semibold">{p.full_name || "Sem nome"}</h3><p className="break-all text-xs text-muted-foreground" title={email ?? undefined}>E-mail: {email ?? "Não informado"}</p></div>{role === "admin" ? <ShieldCheck className="h-4 w-4 text-primary" /> : <UserIcon className="h-4 w-4 text-muted-foreground" />}</div><div className="mt-3 flex gap-1"><Badge variant={role === "admin" ? "default" : "secondary"}>{roleLabel[role]}</Badge>{self && <Badge variant="outline">Você</Badge>}</div><div className="mt-3 border-t pt-3"><Button size="sm" variant="outline" className="w-full" onClick={() => openEdit(p.id)}>{role === "client" ? "Editar acesso do portal" : "Definir categoria e acessos"}</Button>{role !== "client" && <Button size="sm" variant="outline" className="mt-2 w-full" onClick={() => { setResetTarget(p); setNewPassword(""); }}><KeyRound className="mr-1 h-3 w-3" />Redefinir senha</Button>}{!self && <Button size="sm" variant="outline" className="mt-2 w-full" onClick={() => setActive.mutate({ userId: p.id, active: false })}><UserX className="mr-1 h-3 w-3" /> Desativar acesso</Button>}</div></Card>;
   };
   const profilesByRole: Record<Role, any[]> = { admin: [], collaborator: [], client: [] };
   activeProfiles.forEach((profile) => {

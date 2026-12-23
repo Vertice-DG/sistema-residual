@@ -46,6 +46,10 @@ Deno.test("links preservam destino financeiro e rejeitam navegação arbitrária
   );
   equal(pathFor({ type: "document_expiry", task_id: null }), "/documentos");
   equal(pathFor({ type: "contract_signed", task_id: null }), "/contratos");
+  equal(
+    pathFor({ type: "calculation_pending", task_id: null, metadata: { memory_id: "x" } }),
+    "/memoria-de-calculo?situacao=pendentes",
+  );
   const proposal = "0f8e2c1a-1b2c-4d3e-8f90-123456789abc";
   equal(
     pathFor({ type: "proposal_accepted", task_id: null, metadata: { proposal_id: proposal } }),

@@ -206,6 +206,10 @@ function NotificationList({ finance }: { finance?: FinancialNotices }) {
       navigate({ to: "/equipamentos", search: valid(equipment) ? { aba: "veiculos", manutencao: equipment } : valid(dumpster) ? { manutencao: dumpster } : {} });
       return;
     }
+    if (n.type === "calculation_pending") {
+      navigate({ to: "/memoria-de-calculo", search: { situacao: "pendentes" } });
+      return;
+    }
     if (n.type === "proposal_accepted") {
       const proposalId = String(n.metadata?.proposal_id ?? "");
       if (proposalId) navigate({ to: "/propostas/$proposalId", params: { proposalId } });

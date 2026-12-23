@@ -36,6 +36,7 @@ import { Route as AppFinanceiroPropostasRouteImport } from './routes/_app/financ
 import { Route as AppImportAtaRouteImport } from './routes/_app/import-ata'
 import { Route as AppIntegracoesChatgptRouteImport } from './routes/_app/integracoes-chatgpt'
 import { Route as AppIsoRouteImport } from './routes/_app/iso'
+import { Route as AppMemoriaDeCalculoRouteImport } from './routes/_app/memoria-de-calculo'
 import { Route as AppNotesRouteImport } from './routes/_app/notes'
 import { Route as AppOperacionalRouteImport } from './routes/_app/operacional'
 import { Route as AppPainelRouteImport } from './routes/_app/painel'
@@ -214,6 +215,11 @@ const AppIntegracoesChatgptRoute = AppIntegracoesChatgptRouteImport.update({
 const AppIsoRoute = AppIsoRouteImport.update({
   id: '/iso',
   path: '/iso',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMemoriaDeCalculoRoute = AppMemoriaDeCalculoRouteImport.update({
+  id: '/memoria-de-calculo',
+  path: '/memoria-de-calculo',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNotesRoute = AppNotesRouteImport.update({
@@ -461,6 +467,7 @@ export interface FileRoutesByFullPath {
   '/import-ata': typeof AppImportAtaRoute
   '/integracoes-chatgpt': typeof AppIntegracoesChatgptRoute
   '/iso': typeof AppIsoRouteWithChildren
+  '/memoria-de-calculo': typeof AppMemoriaDeCalculoRoute
   '/notes': typeof AppNotesRoute
   '/operacional': typeof AppOperacionalRoute
   '/painel': typeof AppPainelRoute
@@ -531,6 +538,7 @@ export interface FileRoutesByTo {
   '/import-ata': typeof AppImportAtaRoute
   '/integracoes-chatgpt': typeof AppIntegracoesChatgptRoute
   '/iso': typeof AppIsoRouteWithChildren
+  '/memoria-de-calculo': typeof AppMemoriaDeCalculoRoute
   '/notes': typeof AppNotesRoute
   '/operacional': typeof AppOperacionalRoute
   '/painel': typeof AppPainelRoute
@@ -603,6 +611,7 @@ export interface FileRoutesById {
   '/_app/import-ata': typeof AppImportAtaRoute
   '/_app/integracoes-chatgpt': typeof AppIntegracoesChatgptRoute
   '/_app/iso': typeof AppIsoRouteWithChildren
+  '/_app/memoria-de-calculo': typeof AppMemoriaDeCalculoRoute
   '/_app/notes': typeof AppNotesRoute
   '/_app/operacional': typeof AppOperacionalRoute
   '/_app/painel': typeof AppPainelRoute
@@ -676,6 +685,7 @@ export interface FileRouteTypes {
     | '/import-ata'
     | '/integracoes-chatgpt'
     | '/iso'
+    | '/memoria-de-calculo'
     | '/notes'
     | '/operacional'
     | '/painel'
@@ -746,6 +756,7 @@ export interface FileRouteTypes {
     | '/import-ata'
     | '/integracoes-chatgpt'
     | '/iso'
+    | '/memoria-de-calculo'
     | '/notes'
     | '/operacional'
     | '/painel'
@@ -817,6 +828,7 @@ export interface FileRouteTypes {
     | '/_app/import-ata'
     | '/_app/integracoes-chatgpt'
     | '/_app/iso'
+    | '/_app/memoria-de-calculo'
     | '/_app/notes'
     | '/_app/operacional'
     | '/_app/painel'
@@ -1060,6 +1072,13 @@ declare module '@tanstack/react-router' {
       path: '/iso'
       fullPath: '/iso'
       preLoaderRoute: typeof AppIsoRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/memoria-de-calculo': {
+      id: '/_app/memoria-de-calculo'
+      path: '/memoria-de-calculo'
+      fullPath: '/memoria-de-calculo'
+      preLoaderRoute: typeof AppMemoriaDeCalculoRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/notes': {
@@ -1454,6 +1473,7 @@ interface AppRouteChildren {
   AppImportAtaRoute: typeof AppImportAtaRoute
   AppIntegracoesChatgptRoute: typeof AppIntegracoesChatgptRoute
   AppIsoRoute: typeof AppIsoRouteWithChildren
+  AppMemoriaDeCalculoRoute: typeof AppMemoriaDeCalculoRoute
   AppNotesRoute: typeof AppNotesRoute
   AppOperacionalRoute: typeof AppOperacionalRoute
   AppPainelRoute: typeof AppPainelRoute
@@ -1502,6 +1522,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppImportAtaRoute: AppImportAtaRoute,
   AppIntegracoesChatgptRoute: AppIntegracoesChatgptRoute,
   AppIsoRoute: AppIsoRouteWithChildren,
+  AppMemoriaDeCalculoRoute: AppMemoriaDeCalculoRoute,
   AppNotesRoute: AppNotesRoute,
   AppOperacionalRoute: AppOperacionalRoute,
   AppPainelRoute: AppPainelRoute,

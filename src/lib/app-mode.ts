@@ -18,6 +18,8 @@ export const PROPOSALS_PATH = "/propostas" as const;
 export const DUMPSTERS_PATH = "/equipamentos" as const;
 export const OPERATIONS_PATH = "/operacional" as const;
 export const WAREHOUSE_PATH = "/armazem" as const;
+/** Memória de cálculo das coletas, por cliente (equipe interna). */
+export const CALCULATION_PATH = "/memoria-de-calculo" as const;
 /** Painel da assessoria: tela inicial da equipe com acesso à Assessoria. */
 export const PAINEL_PATH = "/painel" as const;
 /** Áreas internas abertas enquanto DOCUMENTS_ONLY estiver ativo. */
@@ -32,6 +34,7 @@ export const isAllowedInternalPath = (pathname: string) =>
   pathname === "/configuracoes-financeiro" ||
   pathname === DOCUMENTS_PATH ||
   pathname === OPERATIONS_PATH ||
+  pathname === CALCULATION_PATH ||
   pathname === WAREHOUSE_PATH ||
   pathname === DUMPSTERS_PATH ||
   pathname === PROPOSALS_PATH ||
