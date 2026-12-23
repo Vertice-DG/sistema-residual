@@ -368,6 +368,25 @@
   }
 }
 
+/* Proposta sem cliente cadastrado: o convite para cadastrar pisca de propósito. */
+.residual-attention { animation: residual-attention 1.4s ease-in-out infinite; }
+.residual-attention-dot {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--primary);
+  animation: jacoby-alert-blink 1s ease-in-out infinite;
+}
+@keyframes residual-attention {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 45%, transparent); }
+  50% { box-shadow: 0 0 0 7px color-mix(in oklab, var(--primary) 0%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .residual-attention, .residual-attention-dot { animation: none; }
+}
+
 /* iPhone: o campo de data/hora tem largura mínima própria e não encolhe,
    invadindo o campo ao lado. Força a caber no espaço disponível. */
 input[type="date"],

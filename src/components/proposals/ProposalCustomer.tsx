@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { UserPlus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CommercialAddress } from "@/components/CommercialAddress";
@@ -87,15 +88,23 @@ export function ProposalCustomer({
         onChange={(address) => update(patchAddress(address))}
       />
       {!form.client_id && (
-        <Button
-          type="button"
-          variant="outline"
-          className="justify-self-start"
-          disabled={!form.client_name.trim() || save.isPending}
-          onClick={() => save.mutate()}
-        >
-          Cadastrar cliente com os dados da proposta
-        </Button>
+        <div className="residual-attention grid gap-2 rounded-xl border-2 border-primary bg-primary/5 p-3 sm:flex sm:items-center sm:justify-between">
+          <p className="flex items-start gap-2 text-sm font-medium text-foreground">
+            <span aria-hidden className="residual-attention-dot mt-1.5" />
+            {form.client_name.trim()
+              ? "Este cliente ainda não está em Clientes. Clique para cadastrar em Clientes."
+              : "Preencha a razão social e clique para cadastrar em Clientes."}
+          </p>
+          <Button
+            type="button"
+            className="h-auto min-h-11 shrink-0 whitespace-normal py-2 sm:min-h-10"
+            disabled={!form.client_name.trim() || save.isPending}
+            onClick={() => save.mutate()}
+          >
+            <UserPlus className="size-4" />
+            {save.isPending ? "Cadastrando…" : "Cadastrar cliente com os dados da proposta"}
+          </Button>
+        </div>
       )}
     </div>
   );
