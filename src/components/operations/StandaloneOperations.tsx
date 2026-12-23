@@ -262,20 +262,47 @@ function Step({ n }: { n: number }) {
   );
 }
 
-/** Nova operação: registrar a entrega agora ou programá-la no itinerário. */
+export type NewMode = "agora" | "programar" | "troca" | "retirada";
+const MODE_INFO: Record<NewMode, [title: string, hint: string, step: string]> = {
+  agora: [
+    "Registrar a entrega agora",
+    "Ficha com foto e assinaturas, no local.",
+    "Ficha de entrega",
+  ],
+  programar: ["Programar no itinerário", "Data, horário e endereço para a rota.", "Programação"],
+  troca: ["Troca", "Retira a caçamba cheia e deixa outra.", "Ficha de troca"],
+  retirada: ["Retirada", "Retira a caçamba e encerra.", "Ficha de retirada"],
+};
+
+/**
+ * Nova operação: registrar a entrega agora ou programá-la no itinerário.
+ * Em Trocas e retiradas, começa direto por uma troca ou retirada, para a
+ * caçamba que já estava no cliente antes de existir a ficha de entrega.
+ */
 export function NewOperation({
   onCreated,
   onCancel,
   initialMode = "agora",
+  modes = ["agora", "programar"],
 }: {
   onCreated: (id: string) => void;
   onCancel: () => void;
-  initialMode?: "agora" | "programar";
+  initialMode?: NewMode;
+  modes?: NewMode[];
 }) {
   const qc = useQueryClient();
   const { clients, isPending, isError, error } = useOperationClients();
   const [clientId, setClientId] = useState("");
-  const [mode, setMode] = useState(initialMode);
+  const [mode, setMode] = useState<NewMode>(initialMode);
+  const { operations } = useOperations();
+  const equipmentOptions = [
+    ...new Set(
+      operations
+        .flatMap((o) => [o.equipment, o.plan?.equipment])
+        .filter((name): name is string => !!name?.trim()),
+    ),
+  ];
+  const movement = mode === "troca" || mode === "retirada";
   const [plan, setPlan] = useState<Plan>(emptyPlan);
   const [busy, setBusy] = useState(false);
   const [requestId] = useState(() => crypto.randomUUID());
@@ -285,7 +312,7 @@ export function NewOperation({
   const [photos, setPhotos] = useState<CapturedPhoto[]>([]);
   const [needClient, setNeedClient] = useState(false);
   const clientRef = useRef<HTMLSelectElement>(null);
-  function choose(value: "agora" | "programar") {
+  function choose(value: NewMode) {
     setMode(value);
     if (!client) {
       setNeedClient(true);
@@ -314,10 +341,13 @@ export function NewOperation({
         Voltar
       </Button>
       <div>
-        <h2 className="text-lg font-semibold">Nova operação</h2>
+        <h2 className="text-lg font-semibold">
+          {modes.includes("agora") ? "Nova operação" : "Registrar troca ou retirada"}
+        </h2>
         <p className="text-sm text-muted-foreground">
-          Entrega de equipamento para um cliente. Depois dela, a troca e a retirada ficam em Trocas
-          e retiradas.
+          {modes.includes("agora")
+            ? "Entrega de equipamento para um cliente. Depois dela, a troca e a retirada ficam em Trocas e retiradas."
+            : "Para a caçamba que já estava no cliente, sem ficha de entrega no sistema."}
         </p>
       </div>
       <div className="space-y-2">
@@ -365,27 +395,24 @@ export function NewOperation({
       <div className="space-y-2">
         <p className="flex items-center gap-2 text-sm font-semibold">
           <Step n={2} />
-          Como registrar
+          {modes.includes("agora") ? "Como registrar" : "O que vai fazer"}
         </p>
         <div role="radiogroup" aria-label="Como registrar" className="grid gap-2 sm:grid-cols-2">
-          {(
-            [
-              ["agora", "Registrar a entrega agora", "Ficha com foto e assinaturas, no local."],
-              ["programar", "Programar no itinerário", "Data, horário e endereço para a rota."],
-            ] as const
-          ).map(([value, title, hint]) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={mode === value}
-              onClick={() => choose(value)}
-              className={`min-h-14 rounded-lg border p-3 text-left text-sm transition-colors ${mode === value ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted/40"}`}
-            >
-              <span className="block font-medium">{title}</span>
-              <span className="text-xs text-muted-foreground">{hint}</span>
-            </button>
-          ))}
+          {modes
+            .map((value) => [value, ...MODE_INFO[value]] as const)
+            .map(([value, title, hint]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={mode === value}
+                onClick={() => choose(value)}
+                className={`min-h-14 rounded-lg border p-3 text-left text-sm transition-colors ${mode === value ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted/40"}`}
+              >
+                <span className="block font-medium">{title}</span>
+                <span className="text-xs text-muted-foreground">{hint}</span>
+              </button>
+            ))}
         </div>
       </div>
       {!client && (
@@ -400,8 +427,7 @@ export function NewOperation({
       {client && (
         <p className="flex items-center gap-2 text-sm font-semibold">
           <Step n={3} />
-          {mode === "agora" ? "Ficha de entrega · " : "Programação · "}
-          {client.name}
+          {MODE_INFO[mode][2]} ·{client.name}
         </p>
       )}
       {client && mode === "programar" && (
@@ -441,6 +467,29 @@ export function NewOperation({
               details: fields,
             });
             await saveOperationPhotos(created.current, photos);
+          }}
+          done={async () => {
+            await refreshAll(qc);
+            if (created.current) onCreated(created.current);
+          }}
+        />
+      )}
+      {client && movement && (
+        <EventForm
+          key={client.id + mode}
+          order={orderFor(client.name)}
+          kind={mode === "troca" ? "troca" : "retirada"}
+          addresses={client.addresses}
+          cancel={onCancel}
+          equipmentOptions={equipmentOptions}
+          submitEvent={async ({ requestId: eventId, kind, fields, amount }) => {
+            created.current = await commercialRpc<string>("start_standalone_operation", {
+              customer: client.id,
+              request_id: eventId,
+              action: kind,
+              details: fields,
+              agreed: amount,
+            });
           }}
           done={async () => {
             await refreshAll(qc);

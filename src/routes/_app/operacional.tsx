@@ -11,6 +11,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { shortDate, todayIso } from "@/lib/proposals";
 import {
   NewOperation,
+  type NewMode,
   OperationDetail,
   OperationsItinerary,
   operationCode,
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/_app/operacional")({
 function Operations() {
   const search = Route.useSearch();
   const [tab, setTab] = useState<Stage>(search.etapa ?? "entregas");
-  const [creating, setCreating] = useState<null | "agora" | "programar">(null);
+  const [creating, setCreating] = useState<null | NewMode>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   useEffect(() => {
     if (search.etapa) setTab(search.etapa);
@@ -55,6 +56,11 @@ function Operations() {
           {creating ? (
             <NewOperation
               initialMode={creating}
+              modes={
+                creating === "troca" || creating === "retirada"
+                  ? ["troca", "retirada"]
+                  : ["agora", "programar"]
+              }
               onCancel={() => setCreating(null)}
               onCreated={(id) => {
                 setCreating(null);
@@ -68,7 +74,7 @@ function Operations() {
           ) : tab === "entregas" ? (
             <Deliveries onOpen={setOpenId} onNew={() => setCreating("agora")} />
           ) : (
-            <Movements selected={openId} onSelect={setOpenId} onNew={() => setCreating("agora")} />
+            <Movements selected={openId} onSelect={setOpenId} onNew={() => setCreating("troca")} />
           )}
         </TabsContent>
       </Tabs>
@@ -189,7 +195,7 @@ function Movements({
         </p>
         <Button size="sm" variant="outline" onClick={onNew}>
           <Plus className="size-4" />
-          Nova operação
+          Troca ou retirada sem entrega no sistema
         </Button>
       </header>
       {isError ? (
@@ -202,7 +208,16 @@ function Movements({
       ) : isPending ? (
         "Carregando operações…"
       ) : !inField.length && !closed.length ? (
-        <p className="rounded-xl border p-4">Nenhum equipamento entregue ainda.</p>
+        <div className="space-y-3 rounded-xl border p-4">
+          <p className="text-sm">Nenhuma caçamba entregue pelo sistema ainda.</p>
+          <p className="text-sm text-muted-foreground">
+            Se a caçamba já estava no cliente, registre a troca ou a retirada direto.
+          </p>
+          <Button className="h-12 w-full sm:h-10 sm:w-auto" onClick={onNew}>
+            <Plus className="size-4" />
+            Registrar troca ou retirada
+          </Button>
+        </div>
       ) : (
         <>
           <label className="grid gap-1.5 text-sm font-medium">
